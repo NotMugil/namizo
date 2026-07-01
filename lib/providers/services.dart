@@ -1,9 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:namizo/services/kuroiru.dart';
+import 'package:namizo/services/tvdb.dart';
 import 'package:namizo/services/anilist.dart';
 import 'package:namizo/services/streaming.dart';
 import 'package:namizo/services/history.dart';
 import 'package:namizo/core/cache.dart';
+import 'package:namizo/services/scrapers/animepahe_scraper.dart';
 
 // Cache service provider
 final cacheServiceProvider = Provider((ref) {
@@ -13,9 +14,10 @@ final cacheServiceProvider = Provider((ref) {
 });
 
 // Service Providers
-final kuroiruServiceProvider = Provider<KuroiruService>((ref) {
+final tvdbMetadataServiceProvider = Provider<TvdbMetadataService>((ref) {
   final cache = ref.watch(cacheServiceProvider);
-  return KuroiruService(cache);
+  final aniList = ref.watch(aniListServiceProvider);
+  return TvdbMetadataService(cache, aniList);
 });
 
 final aniListServiceProvider = Provider((ref) => AniListService());
@@ -59,6 +61,9 @@ final aniListTrackedAnimeProvider = FutureProvider<List<Map<String, dynamic>>>(
 );
  
 // Streaming service provider (anime direct + embed fallback)
-final streamingServiceProvider = Provider((ref) => StreamingService());
+final streamingServiceProvider = Provider((ref) {
+  final scraper = ref.watch(animepaheScraperProvider);
+  return StreamingService(scraper);
+});
 
 final watchHistoryServiceProvider = Provider((ref) => WatchHistoryService());

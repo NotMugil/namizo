@@ -19,8 +19,6 @@ dependencies:
 
   # Networking
   dio: ^5.7.0
-  aimi_lib:
-    path: packages/aimi_lib
 
   # Local Storage
   hive: ^2.2.3
@@ -36,7 +34,7 @@ dependencies:
   cached_network_image: ^3.4.1
   shimmer: ^3.0.0
   flutter_svg: ^2.0.10+1
-  phosphor_flutter: ^2.1.0
+  phosphoricons_flutter: ^1.0.0
 
   # Navigation
   go_router: ^14.6.2
@@ -56,8 +54,6 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   connectivity_plus: ^6.1.1
   palette_generator: ^0.3.3+7
-  better_player_plus:
-    path: packages/better_player_plus
   open_filex: ^4.7.0
   cupertino_icons: ^1.0.8
 
@@ -85,31 +81,31 @@ flutter:
     - assets/images/
 
   fonts:
-    - family: Satoshi
+    - family: Geist
       fonts:
-        - asset: assets/fonts/satoshi/Satoshi-Light.otf
+        - asset: assets/fonts/geist/Geist-Light.otf
           weight: 300
-        - asset: assets/fonts/satoshi/Satoshi-LightItalic.otf
+        - asset: assets/fonts/geist/Geist-LightItalic.otf
           weight: 300
           style: italic
-        - asset: assets/fonts/satoshi/Satoshi-Regular.otf
+        - asset: assets/fonts/geist/Geist-Regular.otf
           weight: 400
-        - asset: assets/fonts/satoshi/Satoshi-Italic.otf
+        - asset: assets/fonts/geist/Geist-Italic.otf
           weight: 400
           style: italic
-        - asset: assets/fonts/satoshi/Satoshi-Medium.otf
+        - asset: assets/fonts/geist/Geist-Medium.otf
           weight: 500
-        - asset: assets/fonts/satoshi/Satoshi-MediumItalic.otf
+        - asset: assets/fonts/geist/Geist-MediumItalic.otf
           weight: 500
           style: italic
-        - asset: assets/fonts/satoshi/Satoshi-Bold.otf
+        - asset: assets/fonts/geist/Geist-Bold.otf
           weight: 700
-        - asset: assets/fonts/satoshi/Satoshi-BoldItalic.otf
+        - asset: assets/fonts/geist/Geist-BoldItalic.otf
           weight: 700
           style: italic
-        - asset: assets/fonts/satoshi/Satoshi-Black.otf
+        - asset: assets/fonts/geist/Geist-Black.otf
           weight: 900
-        - asset: assets/fonts/satoshi/Satoshi-BlackItalic.otf
+        - asset: assets/fonts/geist/Geist-BlackItalic.otf
           weight: 900
           style: italic
 

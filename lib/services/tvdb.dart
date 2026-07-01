@@ -3,24 +3,27 @@ import 'package:namizo/core/config.dart';
 import 'package:namizo/core/constants.dart';
 import 'package:namizo/core/defaults.dart';
 import 'package:namizo/models/media/season_info.dart';
+import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/models/tvdb/tvdb_models.dart';
 import 'package:namizo/core/cache.dart';
+import 'package:namizo/services/anilist.dart';
+import 'package:namizo/utils/image_url.dart' as img_util;
 
 class TvdbMetadataService {
-  static const String _mappingUrl = AppConfigurations.tvdbMappingUrl;
   static const bool _artworkDebug = bool.fromEnvironment(
     'TVDB_ARTWORK_DEBUG',
     defaultValue: false,
   );
 
   final CacheService _cache;
+  final AniListService _aniList;
   final Dio _mappingDio;
   final Dio _jikanDio;
   final Dio _tvdbDio;
   String? _token;
   Map<int, String>? _artworkTypeById;
 
-  TvdbMetadataService(this._cache)
+  TvdbMetadataService(this._cache, this._aniList)
     : _mappingDio = Dio(
         BaseOptions(
           connectTimeout: const Duration(seconds: 20),
@@ -47,6 +50,7 @@ class TvdbMetadataService {
   bool get isEnabled => UserConfig.tvdbApiKey.trim().isNotEmpty;
 
   Future<TvdbMappingEntry?> getMappingForMalId(int malId) async {
+    if (!isEnabled) return null;
     final cacheKey = 'tvdb_mapping_mal_$malId';
     final cached = await _cache.getRaw(cacheKey);
     if (cached != null) {
@@ -57,20 +61,38 @@ class TvdbMetadataService {
     }
 
     try {
-      final yamlText = await _loadMappingYaml();
-      TvdbMappingEntry? parsed = _parseMappingEntry(yamlText, malId);
-
-      if (parsed == null || parsed.tvdbId <= 0) {
-        parsed = await _resolveDynamicMappingForMalId(malId);
+      final response = await _mappingDio.get<dynamic>(
+        'https://arm.haglund.dev/api/v2/ids',
+        queryParameters: {
+          'source': 'myanimelist',
+          'id': malId,
+        },
+      );
+      
+      final data = response.data;
+      if (data is Map) {
+        final tvdbId = (data['thetvdb'] as num?)?.toInt();
+        if (tvdbId != null && tvdbId > 0) {
+          final tvdbSeason = (data['thetvdb-season'] as num?)?.toInt() ?? 1;
+          final entry = TvdbMappingEntry(
+            malId: malId,
+            tvdbId: tvdbId,
+            tvdbSeason: tvdbSeason,
+            start: 0,
+            useMapping: true,
+          );
+          await _cache.set(cacheKey, entry.toJson(), ttl: longCache);
+          return entry;
+        }
       }
 
+      final parsed = await _resolveDynamicMappingForMalId(malId);
       if (parsed != null && parsed.tvdbId > 0) {
         await _cache.set(cacheKey, parsed.toJson(), ttl: longCache);
       }
-
       return parsed;
     } catch (_) {
-      return null;
+      return _resolveDynamicMappingForMalId(malId);
     }
   }
 
@@ -547,24 +569,6 @@ class TvdbMetadataService {
     return enriched;
   }
 
-  Future<String> _loadMappingYaml() async {
-    const cacheKey = 'tvdb_mapping_yaml_raw';
-    final cached = await _cache.getRaw(cacheKey);
-    if (cached != null) {
-      final content = cached['content'] as String?;
-      if (content != null && content.isNotEmpty) return content;
-    }
-
-    final response = await _mappingDio.get<String>(_mappingUrl);
-    final body = response.data ?? '';
-    if (body.isEmpty) {
-      throw Exception('Failed to load TVDB mapping YAML');
-    }
-
-    await _cache.set(cacheKey, {'content': body}, ttl: longCache);
-
-    return body;
-  }
 
   Future<List<Map<String, dynamic>>> _fetchSimilarSeriesRecords(
     int seriesId,
@@ -717,68 +721,6 @@ class TvdbMetadataService {
       final parsed = match == null ? null : int.tryParse(match.group(1)!);
       if (parsed != null && parsed > 0) return parsed;
     }
-    return null;
-  }
-
-  TvdbMappingEntry? _parseMappingEntry(String yamlContent, int malId) {
-    final lines = yamlContent.split('\n');
-
-    int? currentMalId;
-    int tvdbId = 0;
-    int tvdbSeason = 1;
-    int start = 0;
-    bool useMapping = false;
-
-    void reset() {
-      tvdbId = 0;
-      tvdbSeason = 1;
-      start = 0;
-      useMapping = false;
-    }
-
-    for (final raw in lines) {
-      final line = raw.trim();
-      if (line.isEmpty || line.startsWith('#')) continue;
-
-      if (line.startsWith('- malid:')) {
-        if (currentMalId == malId) {
-          return TvdbMappingEntry(
-            malId: currentMalId!,
-            tvdbId: tvdbId,
-            tvdbSeason: tvdbSeason,
-            start: start,
-            useMapping: useMapping,
-          );
-        }
-
-        currentMalId = int.tryParse(line.split(':').last.trim());
-        reset();
-        continue;
-      }
-
-      if (currentMalId != malId) continue;
-
-      if (line.startsWith('tvdbid:')) {
-        tvdbId = int.tryParse(line.split(':').last.trim()) ?? 0;
-      } else if (line.startsWith('tvdbseason:')) {
-        tvdbSeason = int.tryParse(line.split(':').last.trim()) ?? 1;
-      } else if (line.startsWith('start:')) {
-        start = int.tryParse(line.split(':').last.trim()) ?? 0;
-      } else if (line.startsWith('useMapping:')) {
-        useMapping = line.split(':').last.trim().toLowerCase() == 'true';
-      }
-    }
-
-    if (currentMalId == malId) {
-      return TvdbMappingEntry(
-        malId: currentMalId!,
-        tvdbId: tvdbId,
-        tvdbSeason: tvdbSeason,
-        start: start,
-        useMapping: useMapping,
-      );
-    }
-
     return null;
   }
 
@@ -1772,6 +1714,186 @@ class TvdbMetadataService {
       }
     }
     return null;
+  }
+
+  Future<String?> getTVShowLogoUrl(int malId) => getClearLogoUrlForMalId(malId);
+
+  Future<String?> getTVShowBannerUrl(int malId) async {
+    final art = await getArtworkForMalId(malId);
+    return art?.bannerUrl;
+  }
+
+  Future<String?> getTVShowPosterUrl(int malId) async {
+    final art = await getArtworkForMalId(malId);
+    return art?.posterUrl;
+  }
+
+  Future<String?> getTVShowNoTextPosterUrl(int malId) => getNoTextPosterUrlForMalId(malId);
+
+  Future<String?> getTVShowCarouselImageUrl(int malId) => getCarouselBackdropUrlForMalId(malId);
+
+  Future<List<TvdbSimilarSeries>> getTVShowSimilarFromTvdb(int malId) async {
+    final cacheKey = 'similar_recommendations_anime_only_v4_$malId';
+    final cached = await _cache.getRaw(cacheKey);
+    if (cached != null) {
+      final rows = cached['items'];
+      if (rows is List) {
+        return rows
+            .whereType<Map>()
+            .map(
+              (row) => TvdbSimilarSeries.fromJson(row.cast<String, dynamic>()),
+            )
+            .toList(growable: false);
+      }
+    }
+
+    if (!isEnabled) {
+      try {
+        final details = await _aniList.getAnimeDetailsByMalId(malId);
+        if (details != null && details['recommendations'] is List) {
+          final recs = details['recommendations'] as List;
+          final mappedList = recs
+              .whereType<Map>()
+              .map((row) => TvdbSimilarSeries.fromJson(row.cast<String, dynamic>()))
+              .toList(growable: false);
+          
+          await _cache.set(cacheKey, {
+            'items': mappedList.map((item) => item.toJson()).toList(growable: false),
+          }, ttl: mediumCache);
+          
+          return mappedList;
+        }
+      } catch (_) {}
+      return const [];
+    }
+
+    final tvdbPrimary = await getSimilarSeriesForMalId(malId);
+    final animeOnlyPrimary = tvdbPrimary
+        .where((item) => (item.sourceType ?? 'anime').toLowerCase() == 'anime')
+        .toList(growable: false);
+        
+    await _cache.set(cacheKey, {
+      'items': animeOnlyPrimary
+          .map((item) => item.toJson())
+          .toList(growable: false),
+    }, ttl: mediumCache);
+    return animeOnlyPrimary;
+  }
+
+  String getPosterUrl(String? posterPath) {
+    return img_util.posterUrl(posterPath);
+  }
+
+  String getBackdropUrl(String? backdropPath) {
+    return img_util.backdropUrl(backdropPath);
+  }
+
+  Future<SeasonData> getSeasonInfo(int showId, int seasonNumber) async {
+    final cacheKey = 'season_info_${showId}_$seasonNumber';
+
+    final cached = await _cache.get<SeasonData>(
+      cacheKey,
+      (json) => SeasonData.fromJson(json),
+    );
+    if (cached != null) return cached;
+
+    try {
+      if (seasonNumber != 1) {
+        const empty = SeasonData(episodes: []);
+        await _cache.set(cacheKey, empty.toJson(), ttl: longCache);
+        return empty;
+      }
+
+      final details = await _aniList.getAnimeDetailsByMalId(showId);
+      if (details == null) {
+        throw Exception('Anime details not found in AniList');
+      }
+
+      final SearchResult mediaDetails = SearchResult.fromJson(details);
+
+      final nextAiring = details['nextAiringEpisode'];
+      final nextEpisode = nextAiring is Map ? (nextAiring['episode'] as num?)?.toInt() : null;
+      final format = details['format']?.toString().toUpperCase();
+
+      int episodeCount = 0;
+      if (nextEpisode != null) {
+        episodeCount = nextEpisode - 1;
+      } else {
+        final rawEpisodes = details['episodes'];
+        episodeCount = rawEpisodes is num ? rawEpisodes.toInt() : 0;
+      }
+
+      if (episodeCount <= 0) {
+        if (format == 'MOVIE' || format == 'SPECIAL' || format == 'OVA' || format == 'ONA') {
+          episodeCount = 1;
+        } else {
+          episodeCount = 1;
+        }
+      }
+      
+      final episodes = List<EpisodeData>.generate(episodeCount, (index) {
+        final episodeNumber = index + 1;
+        return EpisodeData(
+          episodeNumber: episodeNumber,
+          episodeName: 'Episode $episodeNumber',
+          overview: mediaDetails.overview,
+          stillPath: mediaDetails.posterPath,
+          voteAverage: mediaDetails.voteAverage,
+          runtime: 24,
+          airDate: mediaDetails.firstAirDate,
+        );
+      });
+
+      final mapped = SeasonData(episodes: episodes);
+      final enriched = await enrichSeasonData(
+        malId: showId,
+        seasonNumber: seasonNumber,
+        fallback: mapped,
+      );
+      await _cache.set(cacheKey, enriched.toJson(), ttl: longCache);
+      return enriched;
+    } catch (e) {
+      throw Exception('Failed to get season info: $e');
+    }
+  }
+
+  Future<SeriesInfo> getSeriesInfo(int showId) async {
+    final cacheKey = 'series_info_$showId';
+
+    final cached = await _cache.get<SeriesInfo>(
+      cacheKey,
+      (json) => SeriesInfo.fromJson(json),
+    );
+    if (cached != null) return cached;
+
+    try {
+      final details = await _aniList.getAnimeDetailsByMalId(showId);
+      if (details == null) {
+        throw Exception('Anime details not found in AniList');
+      }
+
+      final SearchResult mediaDetails = SearchResult.fromJson(details);
+      final rawEpisodes = details['episodes'];
+      final episodes = rawEpisodes is num ? rawEpisodes.toInt() : 0;
+      
+      final mapped = SeriesInfo(
+        numberOfSeasons: 1,
+        seasons: [
+          SeasonInfo(
+            episodeCount: episodes,
+            id: showId,
+            name: 'Season 1',
+            seasonNumber: 1,
+            airDate: mediaDetails.firstAirDate,
+            posterPath: mediaDetails.posterPath,
+          ),
+        ],
+      );
+      await _cache.set(cacheKey, mapped.toJson(), ttl: longCache);
+      return mapped;
+    } catch (e) {
+      throw Exception('Failed to get anime series info: $e');
+    }
   }
 }
 

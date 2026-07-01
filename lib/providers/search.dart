@@ -34,7 +34,6 @@ final searchResultsProvider = FutureProvider<SearchResults>((ref) async {
   final sortBy = ref.watch(searchSortProvider);
   final hideAdultContent = ref.watch(hideAdultContentProvider);
   final aniList = ref.watch(aniListServiceProvider);
-  final kuroiru = ref.watch(kuroiruServiceProvider);
   final normalizedSort = sortBy == 'relevance' ? null : sortBy;
 
   SearchResults results;
@@ -52,23 +51,12 @@ final searchResultsProvider = FutureProvider<SearchResults>((ref) async {
             sortBy: normalizedSort,
           );
   } catch (_) {
-    try {
-      results = query.isEmpty
-          ? await _browseFallback(kuroiru: kuroiru, page: page, sortBy: sortBy)
-          : await kuroiru.search(
-              query,
-              page: page,
-              language: language,
-              sortBy: normalizedSort,
-            );
-    } catch (_) {
-      results = SearchResults(
-        page: page,
-        results: const [],
-        totalPages: page == 1 ? 0 : page,
-        totalResults: 0,
-      );
-    }
+    results = SearchResults(
+      page: page,
+      results: const [],
+      totalPages: page == 1 ? 0 : page,
+      totalResults: 0,
+    );
   }
 
   final filteredResults = hideAdultContent
@@ -113,67 +101,6 @@ final searchResultsProvider = FutureProvider<SearchResults>((ref) async {
     totalResults: results.totalResults,
   );
 });
-
-Future<SearchResults> _browseFallback({
-  required dynamic kuroiru,
-  required int page,
-  required String sortBy,
-}) async {
-  if (page > 1) {
-    return SearchResults(
-      page: page,
-      results: [],
-      totalPages: 1,
-      totalResults: 0,
-    );
-  }
-
-  List<dynamic> rows;
-  switch (sortBy) {
-    case 'rating':
-      rows = await kuroiru.getTopRatedAnime();
-      break;
-    case 'year':
-      rows = await kuroiru.getTrendingAnime();
-      break;
-    case 'title':
-      rows = await kuroiru.getAnime();
-      break;
-    case 'relevance':
-    case 'popularity':
-    default:
-      rows = await kuroiru.getAnime();
-      break;
-  }
-
-  var parsed = rows
-      .whereType<Map>()
-      .map((item) {
-        try {
-          return SearchResult.fromJson(Map<String, dynamic>.from(item));
-        } catch (_) {
-          return null;
-        }
-      })
-      .whereType<SearchResult>()
-      .toList(growable: false);
-
-  if (sortBy == 'title') {
-    parsed = List<SearchResult>.from(parsed)
-      ..sort((a, b) {
-        final aTitle = (a.title ?? a.name ?? '').toLowerCase();
-        final bTitle = (b.title ?? b.name ?? '').toLowerCase();
-        return aTitle.compareTo(bTitle);
-      });
-  }
-
-  return SearchResults(
-    page: page,
-    results: parsed,
-    totalPages: 1,
-    totalResults: parsed.length,
-  );
-}
 
 List<SearchResult> _dedupeById(List<SearchResult> input) {
   final seen = <int>{};

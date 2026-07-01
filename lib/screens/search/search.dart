@@ -6,7 +6,7 @@ import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/providers/search.dart';
 import 'package:namizo/screens/search/search_result_card.dart';
 import 'package:namizo/theme/theme.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.initialQuery, this.initialFeedKey});

@@ -322,68 +322,36 @@ class AnimepaheScraperService {
         }
         
         if (extractedLinks.isNotEmpty) {
-          _log('Successfully extracted ${extractedLinks.length} Kwik embed URLs. Decrypting in parallel...');
+          _log('Successfully extracted ${extractedLinks.length} Kwik embed URLs.');
           
-          List<StreamSource> decryptedSources = [];
-          List<String> decryptedQualities = [];
+          // Sort descending by resolution
+          extractedLinks.sort((a, b) => (int.tryParse(b['resolution']!) ?? 0).compareTo((int.tryParse(a['resolution']!) ?? 0)));
           
-          await Future.wait(sources.map((src) async {
-            try {
-              final raw = await _bypassService.extractKwikVideoUrl(src.url);
-              if (raw != null) {
-                decryptedSources.add(StreamSource(
-                  url: raw,
-                  quality: src.quality,
-                  isM3U8: raw.contains('.m3u8'),
-                  isDub: src.isDub,
-                ));
-                final q = src.quality;
-                if (!decryptedQualities.contains(q)) {
-                  decryptedQualities.add(q);
-                }
-              }
-            } catch (e) {
-              _log('Error decrypting source ${src.url}: $e');
-            }
-          }));
-
-          if (decryptedSources.isEmpty) {
-            _log('Failed to decrypt any Kwik video links.');
-            return null;
-          }
-
-          // Sort descending by quality (e.g. 1080p, 720p)
-          decryptedSources.sort((a, b) {
-            final resA = int.tryParse(a.quality.replaceAll(RegExp(r'\D'), '')) ?? 0;
-            final resB = int.tryParse(b.quality.replaceAll(RegExp(r'\D'), '')) ?? 0;
-            return resB.compareTo(resA);
-          });
-
-          String? directUrl;
-          for (var src in decryptedSources) {
-            bool isSub = !src.isDub;
+          String? kwikUrl;
+          for (var link in extractedLinks) {
+            bool isSub = link['audio'] == 'jpn';
             if ((subDub == 'sub' && isSub) || (subDub == 'dub' && !isSub)) {
-              directUrl = src.url;
+              kwikUrl = link['src'];
               break;
             }
           }
-          directUrl ??= decryptedSources.first.url;
           
-          final isM3U8 = directUrl.contains('.m3u8');
-          _log('Returning StreamResult. Decrypted Direct URL: $directUrl (isM3U8: $isM3U8)');
+          kwikUrl ??= extractedLinks.first['src'];
+          
+          _log('Returning StreamResult with raw Kwik URL: $kwikUrl');
           
           return StreamResult(
-            url: directUrl,
+            url: kwikUrl!,
             quality: 'auto',
-            provider: 'AnimePahe',
+            provider: 'Kwik',
             subtitles: [],
-            availableQualities: decryptedQualities,
-            isM3U8: isM3U8,
+            availableQualities: qualities,
+            isM3U8: false,
             headers: {
               'Referer': 'https://kwik.cx/',
-              'User-Agent': _bypassService.userAgent,
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             },
-            sources: decryptedSources,
+            sources: sources,
           );
         }
       }

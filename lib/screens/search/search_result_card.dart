@@ -13,8 +13,8 @@ class SearchResultCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tmdbService = ref.watch(kuroiruServiceProvider);
-    final posterUrl = tmdbService.getPosterUrl(media.posterPath);
+    final tvdbService = ref.watch(tvdbMetadataServiceProvider);
+    final posterUrl = tvdbService.getPosterUrl(media.posterPath);
     final title = media.title ?? media.name ?? 'Unknown';
     final year = _getYear();
     final rating = media.voteAverage;

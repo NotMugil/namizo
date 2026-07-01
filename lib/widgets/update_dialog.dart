@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/models/update_info.dart';
 import 'package:namizo/services/update.dart';
 import 'package:namizo/theme/theme.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 class UpdateDialog extends ConsumerStatefulWidget {
   const UpdateDialog({super.key, required this.update});

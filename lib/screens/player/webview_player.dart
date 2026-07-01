@@ -1,11 +1,22 @@
+// Dart SDK
+import 'dart:convert';
+
+// Flutter
 import 'package:flutter/material.dart';
+
+// Third-party packages
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+// Project packages
 import 'package:namizo/theme/theme.dart';
 
-/// WebView-based player for embedding vidsrc iframe streams using flutter_inappwebview
+/// WebView-based player for embedding streams and direct HLS/MP4 sources.
 class WebViewPlayer extends StatefulWidget {
   final String streamUrl;
   final String title;
+  final Map<String, String>? headers;
+  final bool isM3U8;
+  final bool isDirect;
   final Function(String event, double currentTime, double duration)?
   onPlayerEvent;
 
@@ -13,6 +24,9 @@ class WebViewPlayer extends StatefulWidget {
     super.key,
     required this.streamUrl,
     required this.title,
+    this.headers,
+    this.isM3U8 = false,
+    this.isDirect = false,
     this.onPlayerEvent,
   });
 
@@ -29,36 +43,37 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
     return Stack(
       children: [
         InAppWebView(
-          initialUrlRequest: URLRequest(url: WebUri(widget.streamUrl)),
+          initialUrlRequest: widget.isDirect
+              ? null
+              : URLRequest(
+                  url: WebUri(widget.streamUrl),
+                  headers: widget.headers,
+                ),
           initialSettings: InAppWebViewSettings(
+            userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-S901B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Mobile Safari/537.36',
             javaScriptEnabled: true,
             mediaPlaybackRequiresUserGesture: false,
             allowsInlineMediaPlayback: true,
-            useOnLoadResource: true,
-            useShouldOverrideUrlLoading: true,
-            useShouldInterceptRequest:
-                true, // Enable request interception for ad blocking
-            // userAgent: Use device default for proper mobile detection
+            useOnLoadResource: !widget.isDirect,
+            useShouldOverrideUrlLoading: !widget.isDirect,
+            useShouldInterceptRequest: !widget.isDirect,
             transparentBackground: true,
-            // Additional settings for better ad blocking
             blockNetworkImage: false,
             blockNetworkLoads: false,
             cacheEnabled: false,
             clearCache: true,
             disableContextMenu: true,
             supportZoom: false,
-            // Enable fullscreen support
             javaScriptCanOpenWindowsAutomatically: true,
-            // Performance optimizations for smoother playback
             hardwareAcceleration: true,
             useWideViewPort: true,
             loadWithOverviewMode: true,
             layoutAlgorithm: LayoutAlgorithm.NORMAL,
           ),
           onWebViewCreated: (controller) {
-            print('🌐 WebView created for: ${widget.streamUrl}');
+            print('🌐 WebView created (direct: ${widget.isDirect}) for: ${widget.streamUrl}');
 
-            // Add JavaScript handler to receive player events from vidsrc.cc
+            // Add JavaScript handler to receive player events
             controller.addJavaScriptHandler(
               handlerName: 'playerEvent',
               callback: (args) {
@@ -72,39 +87,48 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
 
                   if (event != null && widget.onPlayerEvent != null) {
                     widget.onPlayerEvent!(event, currentTime, duration);
-                    print(
-                      '📺 Player event: $event at ${currentTime.toInt()}s / ${duration.toInt()}s',
-                    );
                   }
                 }
               },
             );
+
+            // Load custom HTML player for direct streams
+            if (widget.isDirect) {
+              final html = _buildDirectPlayerHtml(
+                widget.streamUrl,
+                widget.headers,
+                widget.isM3U8,
+              );
+              controller.loadData(
+                data: html,
+                mimeType: 'text/html',
+                encoding: 'utf8',
+              );
+            }
           },
           onLoadStart: (controller, url) {
             setState(() {
               _isLoading = true;
             });
-            print('🔄 Loading started: $url');
           },
           onLoadStop: (controller, url) async {
             setState(() {
               _isLoading = false;
             });
-            print('✅ Loading completed: $url');
 
-            // Inject ultra-aggressive ad-blocking
+            if (widget.isDirect) return;
+
+            // Inject ultra-aggressive ad-blocking for external iframe embeds
             await controller.evaluateJavascript(
               source: '''
               (function() {
                 console.log('🛡️ Ultra ad-blocking activated');
                 
-                // Block ALL popups and redirects
                 window.open = function() { console.log('🚫 Blocked popup'); return null; };
                 window.alert = function() { return true; };
                 window.confirm = function() { return true; };
                 window.prompt = function() { return null; };
                 
-                // Prevent only known ad/tracker redirects; allow normal player/CDN navigation.
                 try {
                   const blockedNavPatterns = [
                     'doubleclick', 'googlesyndication', 'googleadservices',
@@ -133,7 +157,6 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                     });
                   }
                 } catch(e) {
-                  // If redefine fails, just intercept assign
                   Object.defineProperty(window.location, 'assign', {
                     value: function(url) {
                       if (isBlockedNav(url)) {
@@ -152,15 +175,13 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                   });
                 }
                 
-                // Aggressive ad element removal
                 function removeAds() {
                   try {
-                    // Expanded selector list
                     const selectors = [
                       '[class*="ad-"]', '[class*="ads-"]', '[class*="advert"]', '[class*="banner"]',
                       '[id*="ad-"]', '[id*="ads-"]', '[id*="advert"]', '[id*="banner"]',
                       '[class*="popup"]', '[id*="popup"]', '[class*="modal"]:not([class*="player"])',
-                      '[class*="overlay"]:not([class*="player"])', '[id*="overlay"]:not([id*="player"])',
+                      '[class*="overlay"]:not([class*="player"])', '[id*="overlay"]:not([class*="player"])',
                       'ins.adsbygoogle', '.advertisement', '.ad-container', '.ad-wrapper',
                       '[data-ad-slot]', '[data-ad-client]', '[data-ad-unit]',
                       'iframe[src*="doubleclick"]', 'iframe[src*="googlesyndication"]',
@@ -182,7 +203,6 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                       });
                     });
                     
-                    // Remove suspicious fixed/absolute positioned overlays
                     document.querySelectorAll('div, section').forEach(el => {
                       const style = window.getComputedStyle(el);
                       const zIndex = parseInt(style.zIndex) || 0;
@@ -200,7 +220,6 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                       }
                     });
                     
-                    // Force enable interactions
                     document.body.style.overflow = 'auto !important';
                     document.body.style.pointerEvents = 'auto !important';
                     document.documentElement.style.overflow = 'auto !important';
@@ -209,15 +228,12 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                   }
                 }
                 
-                // Run immediately and repeatedly
                 removeAds();
                 setInterval(removeAds, 500);
                 
-                // MutationObserver to catch dynamically added ads
                 const observer = new MutationObserver(removeAds);
                 observer.observe(document.body, { childList: true, subtree: true });
                 
-                // Block fetch/XHR to ad servers
                 const originalFetch = window.fetch;
                 window.fetch = function() {
                   const url = String(arguments[0]);
@@ -241,17 +257,69 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                   return originalXHR.apply(this, arguments);
                 };
                 
-                console.log('✅ Ultra ad-blocking initialized');
+                // Inject custom CSS to make video occupy full viewport
+                const style = document.createElement('style');
+                style.innerHTML = `
+                  html, body {
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    width: 100% !important;
+                    height: 100% !important;
+                    overflow: hidden !important;
+                    background: #000 !important;
+                  }
+                  .plyr {
+                    position: fixed !important;
+                    top: 0 !important;
+                    left: 0 !important;
+                    width: 100% !important;
+                    height: 100% !important;
+                    z-index: 2147483640 !important;
+                  }
+                `;
+                document.head.appendChild(style);
                 
-                // Listen for VidSrc player events via postMessage
+                // Listen to HTML5 video events and forward to Flutter
+                function setupVideoListeners() {
+                  const video = document.querySelector('video');
+                  if (!video) {
+                    setTimeout(setupVideoListeners, 500);
+                    return;
+                  }
+                  
+                  console.log('🛡️ Video element found, attaching progress/event listeners');
+                  
+                  const sendEvent = (event) => {
+                    if (window.flutter_inappwebview) {
+                      window.flutter_inappwebview.callHandler('playerEvent', {
+                        event: event,
+                        currentTime: video.currentTime || 0,
+                        duration: video.duration || 0
+                      });
+                    }
+                  };
+                  
+                  video.addEventListener('play', () => sendEvent('play'));
+                  video.addEventListener('playing', () => sendEvent('playing'));
+                  video.addEventListener('pause', () => sendEvent('pause'));
+                  video.addEventListener('ended', () => sendEvent('ended'));
+                  
+                  let lastTime = 0;
+                  video.addEventListener('timeupdate', () => {
+                    const now = video.currentTime;
+                    if (Math.abs(now - lastTime) >= 1.0) {
+                      sendEvent('timeupdate');
+                      lastTime = now;
+                    }
+                  });
+                }
+                setupVideoListeners();
+                
                 window.addEventListener('message', function(event) {
                   if (event.origin !== 'https://vidsrc.cc') return;
                   
                   if (event.data && event.data.type === 'PLAYER_EVENT') {
                     const eventData = event.data.data;
-                    console.log('📺 VidSrc event:', eventData.event, 'at', eventData.currentTime, '/', eventData.duration);
-                    
-                    // Send to Flutter via JavaScript handler
                     if (window.flutter_inappwebview) {
                       window.flutter_inappwebview.callHandler('playerEvent', {
                         event: eventData.event,
@@ -265,10 +333,8 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                     }
                   }
                 });
-                
-                console.log('✅ VidSrc player event listener initialized');
               })();
-            ''',
+              ''',
             );
           },
           onProgressChanged: (controller, progress) {
@@ -280,64 +346,91 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
             print('❌ WebView error: ${error.description}');
           },
           shouldInterceptRequest: (controller, request) async {
-            final url = request.url.toString().toLowerCase();
+            if (widget.isDirect) return null;
 
-            // Comprehensive ad blocking patterns
+            final url = request.url.toString().toLowerCase();
             final adPatterns = [
-              // Google ads
               'doubleclick',
               'googlesyndication',
               'googleadservices',
               'google-analytics',
-              'googletagmanager', 'googletagservices', 'pagead',
-              // Facebook
-              'facebook.com/tr', 'facebook.net', 'connect.facebook',
-              // General ad keywords
-              'ad.', 'ads.', 'advert', 'advertising', 'advertisement',
-              '/ad/', '/ads/', 'adserver', 'adservice', 'adsystem', 'adtech',
-              // Analytics & tracking
-              'analytics', 'tracking', 'tracker', 'track.', 'telemetry',
-              // Ad networks
-              'taboola', 'outbrain', 'revcontent', 'mgid', 'criteo',
-              'pubmatic', 'openx', 'rubiconproject', 'smartadserver',
-              'appnexus', 'adnxs', 'moatads', 'adsafeprotected',
-              // Popup/redirect networks
-              'exoclick', 'propellerads', 'popcash', 'popads', 'pop-ad',
-              'clickadu', 'hilltopads', 'adsterra', 'popunder',
-              // Banner & sponsor
-              'banner', 'sponsor', 'promo.',
-              // Video ad platforms
-              'imasdk', 'doubleclick.net/instream',
-              // Specific ad script domains
-              'adform', 'advertising.com', 'adnxs.com', 'adsrvr.org',
+              'googletagmanager',
+              'googletagservices',
+              'pagead',
+              'facebook.com/tr',
+              'facebook.net',
+              'connect.facebook',
+              'ad.',
+              'ads.',
+              'advert',
+              'advertising',
+              'advertisement',
+              '/ad/',
+              '/ads/',
+              'adserver',
+              'adservice',
+              'adsystem',
+              'adtech',
+              'analytics',
+              'tracking',
+              'tracker',
+              'track.',
+              'telemetry',
+              'taboola',
+              'outbrain',
+              'revcontent',
+              'mgid',
+              'criteo',
+              'pubmatic',
+              'openx',
+              'rubiconproject',
+              'smartadserver',
+              'appnexus',
+              'adnxs',
+              'moatads',
+              'adsafeprotecated',
+              'exoclick',
+              'propellerads',
+              'popcash',
+              'popads',
+              'pop-ad',
+              'clickadu',
+              'hilltopads',
+              'adsterra',
+              'popunder',
+              'banner',
+              'sponsor',
+              'promo.',
+              'imasdk',
+              'doubleclick.net/instream',
+              'adform',
+              'advertising.com',
+              'adnxs.com',
+              'adsrvr.org',
             ];
 
-            // Check if URL contains any ad pattern
             for (final pattern in adPatterns) {
               if (url.contains(pattern)) {
-                print('🚫 Blocked: $url');
-                return null; // Block the request
+                return WebResourceResponse();
               }
             }
 
-            return null; // Allow
+            return null;
           },
           shouldOverrideUrlLoading: (controller, navigationAction) async {
-            final url = navigationAction.request.url;
+            if (widget.isDirect) return NavigationActionPolicy.ALLOW;
 
+            final url = navigationAction.request.url;
             if (url != null) {
               final urlString = url.toString();
               final urlStringLower = urlString.toLowerCase();
               final scheme = url.scheme.toLowerCase();
               final host = url.host.toLowerCase();
 
-              // BLOCK non-HTTP/HTTPS schemes (app deep links, malware redirects)
               if (scheme != 'http' && scheme != 'https') {
-                print('🚫 Blocked non-HTTP scheme: $urlString');
                 return NavigationActionPolicy.CANCEL;
               }
 
-              // Block specific ad/malware domains
               final blockedDomains = [
                 'zrlqm.com',
                 'enalibaba.com',
@@ -365,12 +458,10 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
 
               for (final domain in blockedDomains) {
                 if (host.contains(domain)) {
-                  print('🚫 Blocked domain: $urlString');
                   return NavigationActionPolicy.CANCEL;
                 }
               }
 
-              // Block URLs with ad/tracking patterns
               final blockedPatterns = [
                 '/ad/',
                 '/ads/',
@@ -390,20 +481,14 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
               for (final pattern in blockedPatterns) {
                 if (urlStringLower.contains(pattern) &&
                     !host.contains('vidsrc')) {
-                  print('🚫 Blocked pattern "$pattern": $urlString');
                   return NavigationActionPolicy.CANCEL;
                 }
               }
-
-              // Do not enforce a strict domain allowlist here:
-              // embed providers often redirect to third-party video/CDN hosts.
             }
 
             return NavigationActionPolicy.ALLOW;
           },
         ),
-
-        // Loading indicator
         if (_isLoading)
           Container(
             color: Colors.black,
@@ -413,9 +498,9 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
                 children: [
                   const CircularProgressIndicator(color: NamizoTheme.primary),
                   const SizedBox(height: 16),
-                  Text(
+                  const Text(
                     'Loading player...',
-                    style: const TextStyle(color: Colors.white70),
+                    style: TextStyle(color: Colors.white70),
                   ),
                   if (_progress > 0 && _progress < 1)
                     Padding(
@@ -436,8 +521,103 @@ class _WebViewPlayerState extends State<WebViewPlayer> {
     );
   }
 
-  @override
-  void dispose() {
-    super.dispose();
+  String _buildDirectPlayerHtml(
+    String url,
+    Map<String, String>? headers,
+    bool isM3U8,
+  ) {
+    final headersJson = headers != null ? jsonEncode(headers) : 'null';
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Namizo Direct Player</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000;
+      overflow: hidden;
+    }
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  </style>
+</head>
+<body>
+  <video id="video" controls autoplay playsinline></video>
+  <script>
+    (function() {
+      var video = document.getElementById('video');
+      var videoUrl = '$url';
+      var headers = $headersJson;
+
+      function sendEvent(event, currentTime, duration) {
+        if (window.flutter_inappwebview) {
+          window.flutter_inappwebview.callHandler('playerEvent', {
+            event: event,
+            currentTime: currentTime || 0,
+            duration: duration || 0
+          });
+        }
+      }
+
+      video.addEventListener('timeupdate', function() {
+        sendEvent('time', video.currentTime, video.duration);
+      });
+
+      video.addEventListener('ended', function() {
+        sendEvent('complete', video.currentTime, video.duration);
+      });
+
+      video.addEventListener('playing', function() {
+        sendEvent('playing', video.currentTime, video.duration);
+      });
+
+      video.addEventListener('pause', function() {
+        sendEvent('pause', video.currentTime, video.duration);
+      });
+
+      if ($isM3U8 && Hls.isSupported()) {
+        var hls = new Hls({
+          xhrSetup: function(xhr, url) {
+            if (headers) {
+              for (var key in headers) {
+                if (headers.hasOwnProperty(key)) {
+                  try {
+                    xhr.setRequestHeader(key, headers[key]);
+                  } catch(e) {
+                    console.error('Error setting header:', key, e);
+                  }
+                }
+              }
+            }
+          }
+        });
+        hls.loadSource(videoUrl);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, function() {
+          video.play().catch(function(e) {
+            console.log('Play interrupted/blocked:', e);
+          });
+        });
+      } else {
+        video.src = videoUrl;
+        video.play().catch(function(e) {
+          console.log('Play interrupted/blocked:', e);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
+    ''';
   }
 }

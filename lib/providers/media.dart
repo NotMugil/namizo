@@ -20,7 +20,7 @@ final seriesInfoProvider = FutureProvider.family<SeriesInfo, int>((
   ref,
   showId,
 ) async {
-  final tmdb = ref.watch(kuroiruServiceProvider);
+  final tmdb = ref.watch(tvdbMetadataServiceProvider);
   return await tmdb.getSeriesInfo(showId);
 });
 
@@ -30,7 +30,7 @@ final seasonDataProvider =
       ref,
       params,
     ) async {
-      final tmdb = ref.watch(kuroiruServiceProvider);
+      final tmdb = ref.watch(tvdbMetadataServiceProvider);
       return await tmdb.getSeasonInfo(params.showId, params.seasonNumber);
     });
 
@@ -40,6 +40,6 @@ final seasonDataWithFallbackProvider =
       ref,
       params,
     ) async {
-      final tmdb = ref.watch(kuroiruServiceProvider);
+      final tmdb = ref.watch(tvdbMetadataServiceProvider);
       return await tmdb.getSeasonInfo(params.showId, params.seasonNumber);
     });

@@ -7,8 +7,8 @@ import 'package:namizo/providers/settings.dart';
 import 'package:namizo/providers/watchlist.dart';
 import 'package:namizo/services/episodes.dart';
 import 'package:namizo/theme/theme.dart';
-import 'package:namizo/screens/schedule/schedule_card.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:namizo/screens/schedule/components/components.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({super.key});
@@ -35,28 +35,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   Future<void> _refreshSchedule() async {
     setState(() => _isLoading = true);
-    try {
-      final raw = await ref.read(kuroiruServiceProvider).getAiringCalendar();
-      final parsed =
-          raw
-              .map(AiringEntry.fromJson)
-              .whereType<AiringEntry>()
-              .toList(growable: false)
-            ..sort((a, b) => a.airDate.compareTo(b.airDate));
-      if (!mounted) return;
-      setState(() {
-        _allAiring = parsed;
-        _isLoading = false;
-      });
-      await _loadSelectedWeekAniListEntries();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _allAiring = const [];
-        _isLoading = false;
-      });
-      await _loadSelectedWeekAniListEntries();
-    }
+    if (!mounted) return;
+    setState(() {
+      _allAiring = const [];
+      _isLoading = false;
+    });
+    await _loadSelectedWeekAniListEntries();
   }
 
   DateTime _startOfWeek(DateTime date) {
@@ -185,11 +169,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     if (pending.isEmpty) return;
 
     _loadingTvdbBannerIds.addAll(pending);
-    final kuroiruService = ref.read(kuroiruServiceProvider);
+    final tvdbService = ref.read(tvdbMetadataServiceProvider);
     final fetched = await Future.wait(
       pending.map((id) async {
         try {
-          final banner = await kuroiruService.getTVShowBannerUrl(id);
+          final banner = await tvdbService.getTVShowBannerUrl(id);
           return MapEntry<int, String?>(id, banner);
         } catch (_) {
           return MapEntry<int, String?>(id, null);

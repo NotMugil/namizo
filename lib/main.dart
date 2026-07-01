@@ -10,7 +10,7 @@ import 'package:namizo/models/user/watchlist_item.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
 import 'package:namizo/providers/update.dart';
-import 'package:namizo/routes/routes.dart';
+import 'package:namizo/routes.dart';
 import 'package:namizo/services/cloudflare_bypass_service.dart';
 import 'package:namizo/services/episodes.dart';
 import 'package:namizo/services/watchlist.dart';
@@ -82,7 +82,7 @@ class _NamizoAppState extends ConsumerState<NamizoApp> {
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
-    final darkTheme = NamizoTheme.darkTheme(fontFamily: AppFontFamily.satoshi);
+    final darkTheme = NamizoTheme.darkTheme(fontFamily: AppFontFamily.geist);
 
     return MaterialApp.router(
       title: 'Namizo',

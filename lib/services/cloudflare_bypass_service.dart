@@ -12,7 +12,7 @@ void _log(String msg) {
 }
 
 final cloudflareBypassProvider = ChangeNotifierProvider<CloudflareBypassService>((ref) {
-  return CloudflareBypassService.instance;
+  return CloudflareBypassService();
 });
 
 class CloudflareBypassService extends ChangeNotifier {
@@ -32,6 +32,7 @@ class CloudflareBypassService extends ChangeNotifier {
   
   bool _isBypassing = false;
   bool _isBypassed = false;
+  bool _isManualBypass = false;
   String _bypassedUrl = 'https://animepahe.pw';
   Completer<void>? _bypassCompleter;
   
@@ -39,6 +40,7 @@ class CloudflareBypassService extends ChangeNotifier {
   Map<String, String> get cookies => _cookies;
   bool get isReady => _isBypassed;
   bool get isBypassing => _isBypassing;
+  bool get isManualBypass => _isManualBypass;
   String get bypassedUrl => _bypassedUrl;
   
   String get cookieString {
@@ -65,6 +67,7 @@ class CloudflareBypassService extends ChangeNotifier {
   /// Manually force a refresh of the bypass
   Future<void> forceRefresh() async {
     _log('Manual refresh of Cloudflare bypass requested...');
+    _isManualBypass = true;
     await _startBypass(forceRefresh: true);
   }
   
@@ -73,6 +76,7 @@ class CloudflareBypassService extends ChangeNotifier {
     if (_isBypassed) return;
     if (_bypassCompleter != null) return _bypassCompleter!.future;
     
+    // If not bypassed and not bypassing, start it
     if (!_isBypassing) {
       await _startBypass();
     }
@@ -97,6 +101,7 @@ class CloudflareBypassService extends ChangeNotifier {
       
       final controller = _controllerGetter?.call();
       if (controller != null) {
+         // Widget is already mounted, tell it to load
          await controller.loadUrl(urlRequest: URLRequest(url: WebUri('https://animepahe.pw/')));
       }
       
@@ -105,10 +110,11 @@ class CloudflareBypassService extends ChangeNotifier {
         if (_isBypassing && _bypassCompleter != null && !_bypassCompleter!.isCompleted) {
           _log('Bypass timed out after 30 seconds. Will retry later.');
           _isBypassing = false;
-          Future.microtask(() => notifyListeners());
+          _isManualBypass = false;
+          Future.microtask(() => notifyListeners()); // Hide the WebView
           
           final completer = _bypassCompleter;
-          _bypassCompleter = null;
+          _bypassCompleter = null; // Clear so we can retry next time
           completer?.completeError(Exception('Cloudflare bypass timed out'));
         }
       });
@@ -116,6 +122,7 @@ class CloudflareBypassService extends ChangeNotifier {
     } catch (e) {
       _log('Bypass error: $e');
       _isBypassing = false;
+      _isManualBypass = false;
       Future.microtask(() => notifyListeners());
       
       if (_bypassCompleter != null && !_bypassCompleter!.isCompleted) {
@@ -129,6 +136,7 @@ class CloudflareBypassService extends ChangeNotifier {
   Future<void> onBypassSuccess(String url) async {
     _log('Cloudflare bypassed successfully! Resolved URL: $url');
     
+    // Save the resolved origin (e.g. if it redirected to .ru)
     try {
       final uri = Uri.parse(url);
       _bypassedUrl = '${uri.scheme}://${uri.host}';
@@ -140,7 +148,8 @@ class CloudflareBypassService extends ChangeNotifier {
     
     _isBypassed = true;
     _isBypassing = false;
-    Future.microtask(() => notifyListeners());
+    _isManualBypass = false;
+    Future.microtask(() => notifyListeners()); // Hide the WebView
     
     if (_bypassCompleter != null && !_bypassCompleter!.isCompleted) {
       _bypassCompleter!.complete();
@@ -149,10 +158,7 @@ class CloudflareBypassService extends ChangeNotifier {
 
   Future<String?> fetchViaWebView(String url, {bool retry = true}) async {
     final controller = _controllerGetter?.call();
-    if (controller == null) {
-      _log('WebView controller not ready yet for fetching');
-      return null;
-    }
+    if (controller == null) return null;
     
     try {
       _log('Executing Fetch via WebView for: $url');
@@ -175,7 +181,7 @@ class CloudflareBypassService extends ChangeNotifier {
       """, arguments: {'url': url}).timeout(const Duration(seconds: 20));
       
       final val = result?.value as String?;
-      _log('Fetch completed.');
+      _log('Fetch completed. Value starts with: ${val?.substring(0, val.length.clamp(0, 50))}...');
       
       if (val != null && val.startsWith('ERROR: HTTP 403') && retry) {
          _log('Got 403. Likely Cloudflare challenge. Forcing refresh...');
@@ -215,7 +221,7 @@ class CloudflareBypassService extends ChangeNotifier {
     }
   }
 
-  /// Load kwik player and extract the direct video link
+  /// Secretly load the kwik player and extract the direct .mp4 or .m3u8 source URL
   Future<String?> extractKwikVideoUrl(String kwikUrl) async {
     final controller = _controllerGetter?.call();
     if (controller == null) return null;
@@ -223,10 +229,11 @@ class CloudflareBypassService extends ChangeNotifier {
     _log('Extracting direct video link from Kwik embed: $kwikUrl');
     
     try {
+      // Use Dio to fetch the Kwik embed page directly
       final dio = Dio(BaseOptions(
         headers: {
           'Referer': 'https://animepahe.pw/',
-          'User-Agent': userAgent,
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },
         validateStatus: (status) => true,
       ));
@@ -237,6 +244,7 @@ class CloudflareBypassService extends ChangeNotifier {
       if (text.contains('p,a,c,k,e,d')) {
         _log('Found packed script via Dio!');
         
+        // Use a hidden WebView just to execute the JavaScript unpacker
         final result = await controller.evaluateJavascript(source: """
           (function() {
             try {
@@ -247,6 +255,7 @@ class CloudflareBypassService extends ChangeNotifier {
                   unpacked = str;
               };
               
+              // Find the eval script block
               var scriptMatch = text.match(/<script>(eval\\(function\\(p,a,c,k,e,d\\)[\\s\\S]*?)<\\/script>/);
               if (scriptMatch) {
                  var scriptContent = scriptMatch[1].replace('<\\/script>', '');
@@ -292,25 +301,25 @@ class CloudflareBypassService extends ChangeNotifier {
 
   Future<void> _extractCookies(String url) async {
     try {
+      // Give CookieManager a moment to flush cookies from the WebView into its store
       await Future.delayed(const Duration(seconds: 2));
       
       CookieManager cookieManager = CookieManager.instance();
       final uri = WebUri(url);
       List<Cookie> cookies = await cookieManager.getCookies(url: uri);
       
+      // Fallback domain if exact URL doesn't return anything
       if (cookies.isEmpty) {
-        final domainUri = WebUri('https://animepahe.pw/');
-        cookies = await cookieManager.getCookies(url: domainUri);
+        cookies = await cookieManager.getCookies(url: WebUri('https://.animepahe.pw'));
       }
       
-      final Map<String, String> newCookies = {};
-      for (final cookie in cookies) {
-        newCookies[cookie.name] = cookie.value.toString();
+      _cookies.clear();
+      for (var cookie in cookies) {
+        _cookies[cookie.name] = cookie.value.toString();
       }
-      
-      if (newCookies.isNotEmpty) {
-        _cookies = newCookies;
-        _log('Extracted cookies: ${_cookies.keys.join(", ")}');
+      _log('Extracted ${_cookies.length} cookies from $url');
+      if (_cookies.containsKey('cf_clearance')) {
+        _log('cf_clearance successfully captured!');
       }
     } catch (e) {
       _log('Error extracting cookies: $e');

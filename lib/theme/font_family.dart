@@ -1,5 +1,5 @@
 class AppFontFamily {
   const AppFontFamily._();
 
-  static const String satoshi = 'Satoshi';
+  static const String geist = 'Geist';
 }

@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:namizo/core/constants.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
 
@@ -56,56 +55,74 @@ List<dynamic> _applyAdultFilter(List<dynamic> items, bool hideAdultContent) {
       .toList(growable: false);
 }
 
-List<dynamic> _filterFeaturedByStatus(List<dynamic> items) {
-  return items
-      .where((item) {
-        if (item is! Map) return false;
-        final map = Map<String, dynamic>.from(item);
-        final airing = map['airing'] == true;
-        final status = (map['status']?.toString().toLowerCase() ?? '').trim();
-        final isCompleted =
-            status.contains('finished') ||
-            status.contains('complete') ||
-            status.contains('completed');
-        return airing || isCompleted;
-      })
-      .toList(growable: false);
-}
-
 // ---------------------------------------------------------------------------
 // Curated list providers
 // ---------------------------------------------------------------------------
 
 final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(kuroiruServiceProvider);
+  final service = ref.watch(aniListServiceProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
-  final items = await service.getFeaturedAnime();
-  return _dedupeRowItems(
-    _filterFeaturedByStatus(_applyAdultFilter(items, hideAdult)),
+  
+  final now = DateTime.now();
+  String season;
+  if (now.month >= 1 && now.month <= 3) {
+    season = 'winter';
+  } else if (now.month >= 4 && now.month <= 6) {
+    season = 'spring';
+  } else if (now.month >= 7 && now.month <= 9) {
+    season = 'summer';
+  } else {
+    season = 'fall';
+  }
+  
+  final results = await service.browseAnime(
+    sortBy: 'popularity',
+    season: season,
+    startYear: now.year,
   );
+  
+  final items = results.results.map((e) => e.toJson()).toList();
+  final deduped = _dedupeRowItems(
+    _applyAdultFilter(items, hideAdult),
+  );
+
+  return deduped
+      .where((item) {
+        if (item is! Map) return false;
+        final poster = item['poster_path']?.toString();
+        return poster != null && poster.isNotEmpty;
+      })
+      .take(10)
+      .toList();
 });
 
 final popularAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(kuroiruServiceProvider);
+  final service = ref.watch(aniListServiceProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
+  final results = await service.browseAnime(sortBy: 'popularity');
+  final items = results.results.map((e) => e.toJson()).toList();
   return _dedupeRowItems(
-    _applyAdultFilter(await service.getAnime(), hideAdult),
+    _applyAdultFilter(items, hideAdult),
   );
 });
 
 final trendingAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(kuroiruServiceProvider);
+  final service = ref.watch(aniListServiceProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
+  final results = await service.browseAnime(sortBy: 'airing_now');
+  final items = results.results.map((e) => e.toJson()).toList();
   return _dedupeRowItems(
-    _applyAdultFilter(await service.getTrendingAnime(), hideAdult),
+    _applyAdultFilter(items, hideAdult),
   );
 });
 
 final topRatedAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(kuroiruServiceProvider);
+  final service = ref.watch(aniListServiceProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
+  final results = await service.browseAnime(sortBy: 'score');
+  final items = results.results.map((e) => e.toJson()).toList();
   return _dedupeRowItems(
-    _applyAdultFilter(await service.getTopRatedAnime(), hideAdult),
+    _applyAdultFilter(items, hideAdult),
   );
 });
 
@@ -114,42 +131,39 @@ final topRatedAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
 // ---------------------------------------------------------------------------
 
 FutureProvider<List<dynamic>> _genreProvider(
-  int genreId, {
-  String sortBy = 'popularity.desc',
-  int? voteCountGte,
+  String genre, {
+  String sortBy = 'popularity',
 }) {
   return FutureProvider<List<dynamic>>((ref) async {
-    final service = ref.watch(kuroiruServiceProvider);
+    final service = ref.watch(aniListServiceProvider);
     final hideAdult = ref.watch(hideAdultContentProvider);
-    final items = await service.getAnimeByGenre(
-      genreId,
+    final results = await service.browseAnime(
       sortBy: sortBy,
-      voteCountGte: voteCountGte ?? 20,
+      genreLabels: [genre],
     );
+    final items = results.results.map((e) => e.toJson()).toList();
     return _dedupeRowItems(_applyAdultFilter(items, hideAdult));
   });
 }
 
 final romanceAnimeProvider = _genreProvider(
-  TmdbGenres.romance,
-  sortBy: 'vote_average.desc',
-  voteCountGte: 40,
+  'Romance',
+  sortBy: 'score',
 );
 
 final actionAnimeProvider = _genreProvider(
-  TmdbGenres.action,
-  sortBy: 'popularity.desc',
+  'Action',
+  sortBy: 'popularity',
 );
 
 final adventureAnimeProvider = _genreProvider(
-  TmdbGenres.adventure,
-  sortBy: 'first_air_date.desc',
+  'Adventure',
+  sortBy: 'newest',
 );
 
 final fantasyAnimeProvider = _genreProvider(
-  TmdbGenres.fantasy,
-  sortBy: 'vote_average.desc',
-  voteCountGte: 40,
+  'Fantasy',
+  sortBy: 'score',
 );
 
 // ---------------------------------------------------------------------------
@@ -157,22 +171,22 @@ final fantasyAnimeProvider = _genreProvider(
 // ---------------------------------------------------------------------------
 
 final tvLogoProvider = FutureProvider.family<String?, int>((ref, id) async {
-  return ref.watch(kuroiruServiceProvider).getTVShowLogoUrl(id);
+  return ref.watch(tvdbMetadataServiceProvider).getTVShowLogoUrl(id);
 });
 
 final tvBannerProvider = FutureProvider.family<String?, int>((ref, id) async {
-  return ref.watch(kuroiruServiceProvider).getTVShowBannerUrl(id);
+  return ref.watch(tvdbMetadataServiceProvider).getTVShowBannerUrl(id);
 });
 
 final tvPosterProvider = FutureProvider.family<String?, int>((ref, id) async {
-  return ref.watch(kuroiruServiceProvider).getTVShowPosterUrl(id);
+  return ref.watch(tvdbMetadataServiceProvider).getTVShowPosterUrl(id);
 });
 
 final tvCarouselImageProvider = FutureProvider.family<String?, int>((
   ref,
   id,
 ) async {
-  return ref.watch(kuroiruServiceProvider).getTVShowNoTextPosterUrl(id);
+  return ref.watch(tvdbMetadataServiceProvider).getTVShowNoTextPosterUrl(id);
 });
 
 // ---------------------------------------------------------------------------

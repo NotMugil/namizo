@@ -1,19 +1,25 @@
+// Dart SDK
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
+// Flutter
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
+// Third-party packages
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:namizo/providers/home.dart';
-import 'package:namizo/providers/services.dart';
-import 'package:namizo/providers/settings.dart';
-import 'package:namizo/services/episodes.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+// Project packages
+import 'package:namizo/providers/providers.dart';
+import 'package:namizo/services/services.dart';
+import 'package:namizo/services/cloudflare_bypass_service.dart';
 import 'package:namizo/theme/theme.dart';
-import 'package:namizo/screens/home/banner.dart';
-import 'package:namizo/screens/home/feed_row.dart';
+
+// Feature-local imports
+import 'package:namizo/screens/home/components/components.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -67,6 +73,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final homeFeedOrder = ref.watch(homeFeedOrderProvider);
     final aniListViewerAsync = ref.watch(aniListViewerProvider);
     final easterEggEnabled = ref.watch(easterEggHomeLogoProvider);
+    final bypassState = ref.watch(cloudflareBypassProvider);
+    final hasCfClearance = bypassState.cookies.containsKey('cf_clearance');
 
     // Precache logo/poster images as soon as URLs are resolved
     ref.listen(featuredAnimeLogosProvider, (_, next) {
@@ -145,6 +153,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           actions: [
             Padding(
               padding: const EdgeInsets.only(top: 8.0),
+              child: IconButton(
+                icon: Icon(
+                  hasCfClearance 
+                      ? PhosphorIcons.shieldCheck
+                      : PhosphorIcons.warning,
+                  color: hasCfClearance ? Colors.green : Colors.amber,
+                  size: 24,
+                ),
+                tooltip: hasCfClearance 
+                    ? 'Cloudflare Bypass Active' 
+                    : 'Cloudflare Bypass Inactive (Tap to Verify)',
+                onPressed: () {
+                  if (!hasCfClearance) {
+                    ref.read(cloudflareBypassProvider).forceRefresh();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Starting Cloudflare human verification...'),
+                        duration: Duration(seconds: 3),
+                      ),
+                    );
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Bypass is already active and healthy.'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8.0),
               child: _NotificationBell(),
             ),
             Padding(
@@ -203,7 +244,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-// ─── App bar action widgets ──────────────────────────────────────────────────
+// App bar action widgets
 
 class _NotificationBell extends ConsumerWidget {
   @override

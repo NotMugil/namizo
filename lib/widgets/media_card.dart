@@ -46,8 +46,8 @@ class _MediaCardState extends ConsumerState<MediaCard>
 
   @override
   Widget build(BuildContext context) {
-    final tmdbService = ref.watch(kuroiruServiceProvider);
-    final posterUrl = tmdbService.getPosterUrl(widget.history.posterPath);
+    final tvdbService = ref.watch(tvdbMetadataServiceProvider);
+    final posterUrl = tvdbService.getPosterUrl(widget.history.posterPath);
 
     return MouseRegion(
       onEnter: (_) => _animationController.forward(),

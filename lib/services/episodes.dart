@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:aimi_lib/aimi_lib.dart' as aimi;
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,7 +25,44 @@ class EpisodeCheckService {
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
 
-  static final aimi.Kuroiru _kuroiru = aimi.Kuroiru();
+  static Future<({int latestEpisode, String status})?> _fetchAniListLatest(int showId) async {
+    try {
+      final client = HttpClient();
+      final request = await client.postUrl(Uri.parse('https://graphql.anilist.co'));
+      request.headers.contentType = ContentType.json;
+      
+      final query = r'''
+query MediaDetails($malId: Int) {
+  Media(idMal: $malId, type: ANIME) {
+    episodes
+    status
+  }
+}
+''';
+      
+      request.write(jsonEncode({
+        'query': query,
+        'variables': {'malId': showId},
+      }));
+      
+      final response = await request.close();
+      if (response.statusCode == 200) {
+        final body = await response.transform(utf8.decoder).join();
+        final data = jsonDecode(body);
+        final media = data['data']?['Media'];
+        if (media is Map) {
+          final episodes = (media['episodes'] as num?)?.toInt() ?? 0;
+          final status = media['status']?.toString() ?? '';
+          client.close();
+          return (latestEpisode: episodes, status: status);
+        }
+      }
+      client.close();
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   static bool get _supportsBackgroundTasks => true;
 
@@ -269,11 +307,13 @@ class EpisodeCheckService {
     final newEpisodes = <NewEpisode>[];
 
     try {
-      final details = await _kuroiru.getDetails('$showId');
-      final latestEpisode = details.lastEpisode ?? details.episodes ?? 0;
+      final details = await _fetchAniListLatest(showId);
+      if (details == null) return [];
+      
+      final latestEpisode = details.latestEpisode;
       if (latestEpisode <= 0) return [];
 
-      final status = (details.status ?? '').toLowerCase();
+      final status = details.status.toLowerCase();
       if (status.contains('not yet') || status.contains('upcoming')) {
         return [];
       }
@@ -296,12 +336,7 @@ class EpisodeCheckService {
       final startEpisode =
           highestKnownEpisode == 0 ? latestEpisode : highestKnownEpisode + 1;
 
-      final scheduledAt = details.schedule != null
-          ? DateTime.fromMillisecondsSinceEpoch(details.schedule! * 1000)
-          : DateTime.now();
-      final airDate = scheduledAt.isAfter(DateTime.now())
-          ? DateTime.now()
-          : scheduledAt;
+      final airDate = DateTime.now();
 
       for (var ep = startEpisode; ep <= latestEpisode; ep++) {
         newEpisodes.add(

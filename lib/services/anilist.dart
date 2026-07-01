@@ -760,25 +760,27 @@ mutation DeleteMediaListEntry($id: Int) {
       return cached.results;
     }
 
+    final variablesMap = <String, dynamic>{
+      'page': page,
+      'perPage': 25,
+      'search': search,
+      'sort': normalizedSort,
+      'genreIn': genres.isEmpty ? null : genres,
+      'statusIn': normalizedStatuses.isEmpty ? null : normalizedStatuses,
+      'formatIn': normalizedFormats.isEmpty ? null : normalizedFormats,
+      'season': normalizedSeason,
+      'seasonYear': seasonYear,
+      'startDateGreater': normalizedSeason != null
+          ? null
+          : startDateGreater,
+      'startDateLesser': normalizedSeason != null ? null : startDateLesser,
+    }..removeWhere((key, value) => value == null);
+
     final response = await _dio.post<dynamic>(
       '',
       data: {
         'query': _animeSearchQuery,
-        'variables': {
-          'page': page,
-          'perPage': 25,
-          'search': search,
-          'sort': normalizedSort,
-          'genreIn': genres.isEmpty ? null : genres,
-          'statusIn': normalizedStatuses.isEmpty ? null : normalizedStatuses,
-          'formatIn': normalizedFormats.isEmpty ? null : normalizedFormats,
-          'season': normalizedSeason,
-          'seasonYear': seasonYear,
-          'startDateGreater': normalizedSeason != null
-              ? null
-              : startDateGreater,
-          'startDateLesser': normalizedSeason != null ? null : startDateLesser,
-        },
+        'variables': variablesMap,
       },
     );
 
@@ -1758,14 +1760,20 @@ mutation DeleteMediaListEntry($id: Int) {
     final headers = await _buildAuthHeaders(
       requireAccessToken: requireAccessToken,
     );
-    if (headers.isEmpty) return null;
+    if (requireAccessToken && headers.isEmpty) return null;
+
+    final actualHeaders = <String, dynamic>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...headers,
+    };
 
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         final response = await _dio.post<dynamic>(
           '',
           data: {'query': query, 'variables': variables},
-          options: Options(headers: headers),
+          options: Options(headers: actualHeaders),
         );
 
         if (response.statusCode == 429) {
@@ -1856,6 +1864,153 @@ mutation DeleteMediaListEntry($id: Int) {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(anilistSessionCookieKey);
     await prefs.remove(anilistAccessTokenKey);
+  }
+
+  static const String _mediaDetailsQuery = r'''
+query MediaDetails($malId: Int) {
+  Media(idMal: $malId, type: ANIME) {
+    idMal
+    title {
+      userPreferred
+      english
+      romaji
+    }
+    coverImage {
+      large
+    }
+    bannerImage
+    averageScore
+    episodes
+    nextAiringEpisode {
+      episode
+    }
+    status
+    format
+    recommendations(perPage: 12, sort: [RATING_DESC, ID_DESC]) {
+      nodes {
+        mediaRecommendation {
+          idMal
+          title {
+            userPreferred
+          }
+          coverImage {
+            large
+          }
+        }
+      }
+    }
+    genres
+    startDate {
+      year
+      month
+      day
+    }
+    description(asHtml: false)
+    trailer {
+      id
+      site
+      thumbnail
+    }
+  }
+}
+''';
+
+  Future<Map<String, dynamic>?> getAnimeDetailsByMalId(int malId) async {
+    if (malId <= 0) return null;
+    
+    try {
+      final payload = await _executeGraphQl(
+        query: _mediaDetailsQuery,
+        variables: {'malId': malId},
+      );
+      if (payload == null) return null;
+
+      final media = payload['Media'];
+      if (media is! Map) return null;
+
+      final titleMap = media['title'] is Map ? Map<String, dynamic>.from(media['title']) : const <String, dynamic>{};
+      final coverMap = media['coverImage'] is Map ? Map<String, dynamic>.from(media['coverImage']) : const <String, dynamic>{};
+      final title = titleMap['english']?.toString() ??
+          titleMap['userPreferred']?.toString() ??
+          titleMap['romaji']?.toString() ??
+          '';
+
+      final averageScore = (media['averageScore'] as num?)?.toDouble();
+      final scoreOutOf10 = averageScore != null ? averageScore / 10.0 : null;
+
+      final genreList = (media['genres'] as List?)
+          ?.map((g) => {'name': g?.toString()})
+          .toList() ?? [];
+
+      String? trailerUrl;
+      final trailerMap = media['trailer'] is Map ? Map<String, dynamic>.from(media['trailer']) : null;
+      if (trailerMap != null) {
+        final site = trailerMap['site']?.toString().toLowerCase();
+        final id = trailerMap['id']?.toString();
+        if (site == 'youtube' && id != null) {
+          trailerUrl = 'https://www.youtube.com/watch?v=$id';
+        }
+      }
+
+      final dateMap = media['startDate'] is Map ? Map<String, dynamic>.from(media['startDate']) : null;
+      String? airDate;
+      if (dateMap != null) {
+        final year = dateMap['year']?.toString();
+        final month = dateMap['month']?.toString().padLeft(2, '0');
+        final day = dateMap['day']?.toString().padLeft(2, '0');
+        if (year != null && month != null && day != null) {
+          airDate = '$year-$month-$day';
+        }
+      }
+
+      final recsObj = media['recommendations'];
+      final recsNodes = recsObj is Map ? recsObj['nodes'] : null;
+      final recList = <Map<String, dynamic>>[];
+      if (recsNodes is List) {
+        for (final node in recsNodes) {
+          final recMedia = node['mediaRecommendation'];
+          if (recMedia is Map) {
+            final recId = (recMedia['idMal'] as num?)?.toInt();
+            if (recId != null && recId > 0) {
+              final recTitleObj = recMedia['title'];
+              final recTitle = recTitleObj is Map ? recTitleObj['userPreferred']?.toString() : null;
+              final recCoverObj = recMedia['coverImage'];
+              final recCover = recCoverObj is Map ? recCoverObj['large']?.toString() : null;
+              recList.add({
+                'malId': recId,
+                'title': recTitle ?? 'Unknown',
+                'imageUrl': recCover,
+                'sourceType': 'anime',
+              });
+            }
+          }
+        }
+      }
+
+      return <String, dynamic>{
+        'id': malId,
+        'title': title,
+        'name': title,
+        'original_language': 'ja',
+        'media_type': _mapAniListFormatToMediaType(
+          media['format']?.toString(),
+        ),
+        'first_air_date': airDate,
+        'release_date': airDate,
+        'poster_path': coverMap['large']?.toString(),
+        'backdrop_path': media['bannerImage']?.toString(),
+        'overview': media['description']?.toString(),
+        'vote_average': scoreOutOf10,
+        'genres': genreList,
+        'trailer': trailerUrl,
+        'episodes': media['episodes'],
+        'nextAiringEpisode': media['nextAiringEpisode'],
+        'format': media['format'],
+        'recommendations': recList,
+      };
+    } catch (_) {
+      return null;
+    }
   }
 }
 

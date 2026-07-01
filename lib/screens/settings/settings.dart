@@ -10,7 +10,7 @@ import 'package:namizo/services/episodes.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/widgets/toast.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class SettingsScreen extends ConsumerWidget {
