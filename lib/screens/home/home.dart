@@ -1,6 +1,5 @@
 // Dart SDK
 import 'dart:async';
-import 'dart:ui';
 
 // Flutter
 import 'package:flutter/material.dart';
@@ -47,13 +46,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _prewarmHomeContent() async {
     await Future.wait([
       ref.read(featuredAnimeProvider.future),
-      ref.read(popularAnimeProvider.future),
-      ref.read(trendingAnimeProvider.future),
-      ref.read(topRatedAnimeProvider.future),
-      ref.read(romanceAnimeProvider.future),
-      ref.read(actionAnimeProvider.future),
-      ref.read(adventureAnimeProvider.future),
-      ref.read(fantasyAnimeProvider.future),
       ref.read(featuredAnimeLogosProvider.future),
       ref.read(featuredAnimePostersProvider.future),
     ]);
@@ -103,34 +95,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: AppBar(
           elevation: 0,
           backgroundColor: Colors.transparent,
-          flexibleSpace: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(
-                sigmaX: _showAppBarBackground ? 12 : 0,
-                sigmaY: _showAppBarBackground ? 12 : 0,
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: _showAppBarBackground
-                      ? const Color(0x6A0D0F14)
-                      : Colors.transparent,
-                  border: _showAppBarBackground
-                      ? const Border(
-                          bottom: BorderSide(color: Color(0x22FFFFFF)),
-                        )
-                      : null,
-                  gradient: _showAppBarBackground
-                      ? null
-                      : LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.7),
-                            Colors.transparent,
-                          ],
-                        ),
-                ),
-              ),
+          flexibleSpace: Container(
+            decoration: BoxDecoration(
+              color: _showAppBarBackground
+                  ? const Color(0xEA0D0F14)
+                  : Colors.transparent,
+              border: _showAppBarBackground
+                  ? const Border(
+                      bottom: BorderSide(color: Color(0x22FFFFFF)),
+                    )
+                  : null,
+              gradient: _showAppBarBackground
+                  ? null
+                  : LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.7),
+                        Colors.transparent,
+                      ],
+                    ),
             ),
           ),
           title: Padding(

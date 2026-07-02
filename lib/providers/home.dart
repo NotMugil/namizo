@@ -86,12 +86,28 @@ final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
     _applyAdultFilter(items, hideAdult),
   );
 
-  return deduped
-      .where((item) {
-        if (item is! Map) return false;
-        final poster = item['poster_path']?.toString();
-        return poster != null && poster.isNotEmpty;
-      })
+  final candidates = deduped.where((item) {
+    if (item is! Map) return false;
+    final poster = item['poster_path']?.toString();
+    return poster != null && poster.isNotEmpty;
+  }).toList();
+
+  final resultsWithPosters = await Future.wait(
+    candidates.map((item) async {
+      final id = item['id'] as int?;
+      if (id == null) return null;
+      try {
+        final posterUrl = await ref.read(tvCarouselImageProvider(id).future);
+        if (posterUrl != null && posterUrl.trim().isNotEmpty) {
+          return item;
+        }
+      } catch (_) {}
+      return null;
+    }),
+  );
+
+  return resultsWithPosters
+      .whereType<Map<String, dynamic>>()
       .take(10)
       .toList();
 });
