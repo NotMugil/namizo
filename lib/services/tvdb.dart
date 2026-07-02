@@ -7,7 +7,7 @@ import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/models/tvdb/tvdb_models.dart';
 import 'package:namizo/core/cache.dart';
 import 'package:namizo/services/anilist.dart';
-import 'package:namizo/utils/image_url.dart' as img_util;
+import 'package:namizo/utils/url.dart' as img_util;
 
 class TvdbMetadataService {
   static const bool _artworkDebug = bool.fromEnvironment(

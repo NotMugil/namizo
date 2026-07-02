@@ -4,7 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:namizo/utils/image_url.dart';
+import 'package:namizo/utils/url.dart';
 import 'package:namizo/widgets/app_icon.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 

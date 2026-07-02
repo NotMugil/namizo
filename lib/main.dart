@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:namizo/core/cache.dart';
 import 'package:namizo/models/cache/cache_entry.dart';
 import 'package:namizo/models/user/new_episode.dart';
@@ -16,6 +17,7 @@ import 'package:namizo/services/episodes.dart';
 import 'package:namizo/services/watchlist.dart';
 import 'package:namizo/theme/font_family.dart';
 import 'package:namizo/theme/theme.dart';
+import 'package:namizo/widgets/cloudflare_bypass_widget.dart';
 import 'package:namizo/widgets/update_dialog.dart';
 
 void main() async {
@@ -28,11 +30,16 @@ void main() async {
   final cacheService = CacheService();
   await cacheService.init();
 
+  final sharedPreferences = await SharedPreferences.getInstance();
+
   await EpisodeCheckService.init();
 
   runApp(
     ProviderScope(
-      overrides: [cacheServiceProvider.overrideWithValue(cacheService)],
+      overrides: [
+        cacheServiceProvider.overrideWithValue(cacheService),
+        sharedPreferencesProvider.overrideWithValue(sharedPreferences),
+      ],
       child: const NamizoApp(),
     ),
   );
@@ -91,6 +98,16 @@ class _NamizoAppState extends ConsumerState<NamizoApp> {
       themeMode: themeMode,
       routerConfig: appRouter,
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        return Stack(
+          children: [
+            if (child != null) child,
+            const Positioned.fill(
+              child: CloudflareBypassWidget(),
+            ),
+          ],
+        );
+      },
     );
   }
 }

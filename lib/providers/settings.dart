@@ -5,50 +5,48 @@ import 'package:namizo/core/defaults.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/episodes.dart';
 
+// Global SharedPreferences Provider overridden in main.dart
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError('sharedPreferencesProvider must be overridden in ProviderScope');
+});
+
 // Playback Speed Provider
 final playbackSpeedProvider =
     StateNotifierProvider<PlaybackSpeedNotifier, double>((ref) {
-      return PlaybackSpeedNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return PlaybackSpeedNotifier(prefs);
     });
 
 class PlaybackSpeedNotifier extends StateNotifier<double> {
-  PlaybackSpeedNotifier() : super(UserConfig.defaultPlaybackSpeed) {
-    _loadSpeed();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSpeed() async {
-    final prefs = await SharedPreferences.getInstance();
-    state =
-        prefs.getDouble(playbackSpeedKey) ?? UserConfig.defaultPlaybackSpeed;
+  PlaybackSpeedNotifier(this._prefs) : super(UserConfig.defaultPlaybackSpeed) {
+    state = _prefs.getDouble(playbackSpeedKey) ?? UserConfig.defaultPlaybackSpeed;
   }
 
   Future<void> setSpeed(double speed) async {
     state = speed;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(playbackSpeedKey, speed);
+    await _prefs.setDouble(playbackSpeedKey, speed);
   }
 }
 
 // Video Quality Provider
 final videoQualityProvider =
     StateNotifierProvider<VideoQualityNotifier, String>((ref) {
-      return VideoQualityNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return VideoQualityNotifier(prefs);
     });
 
 class VideoQualityNotifier extends StateNotifier<String> {
-  VideoQualityNotifier() : super(UserConfig.defaultVideoQuality) {
-    _loadQuality();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadQuality() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getString(videoQualityKey) ?? UserConfig.defaultVideoQuality;
+  VideoQualityNotifier(this._prefs) : super(UserConfig.defaultVideoQuality) {
+    state = _prefs.getString(videoQualityKey) ?? UserConfig.defaultVideoQuality;
   }
 
   Future<void> setQuality(String quality) async {
     state = quality;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(videoQualityKey, quality);
+    await _prefs.setString(videoQualityKey, quality);
   }
 
   String get displayName {
@@ -72,50 +70,40 @@ class VideoQualityNotifier extends StateNotifier<String> {
 // Subtitle Enabled Provider
 final subtitlesEnabledProvider =
     StateNotifierProvider<SubtitlesEnabledNotifier, bool>((ref) {
-      return SubtitlesEnabledNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return SubtitlesEnabledNotifier(prefs);
     });
 
 class SubtitlesEnabledNotifier extends StateNotifier<bool> {
-  SubtitlesEnabledNotifier() : super(UserConfig.defaultSubtitlesEnabled) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state =
-        prefs.getBool(subtitlesEnabledKey) ??
-        UserConfig.defaultSubtitlesEnabled;
+  SubtitlesEnabledNotifier(this._prefs) : super(UserConfig.defaultSubtitlesEnabled) {
+    state = _prefs.getBool(subtitlesEnabledKey) ?? UserConfig.defaultSubtitlesEnabled;
   }
 
   Future<void> toggle() async {
     state = !state;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(subtitlesEnabledKey, state);
+    await _prefs.setBool(subtitlesEnabledKey, state);
   }
 }
 
 // Animations Enabled Provider
 final animationsEnabledProvider =
     StateNotifierProvider<AnimationsEnabledNotifier, bool>((ref) {
-      return AnimationsEnabledNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return AnimationsEnabledNotifier(prefs);
     });
 
 class AnimationsEnabledNotifier extends StateNotifier<bool> {
-  AnimationsEnabledNotifier() : super(UserConfig.defaultAnimationsEnabled) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state =
-        prefs.getBool(animationsEnabledKey) ??
-        UserConfig.defaultAnimationsEnabled;
+  AnimationsEnabledNotifier(this._prefs) : super(UserConfig.defaultAnimationsEnabled) {
+    state = _prefs.getBool(animationsEnabledKey) ?? UserConfig.defaultAnimationsEnabled;
   }
 
   Future<void> toggle() async {
     state = !state;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(animationsEnabledKey, state);
+    await _prefs.setBool(animationsEnabledKey, state);
   }
 }
 
@@ -123,26 +111,21 @@ class AnimationsEnabledNotifier extends StateNotifier<bool> {
 final animeSubDubProvider = StateNotifierProvider<AnimeSubDubNotifier, String>((
   ref,
 ) {
-  return AnimeSubDubNotifier();
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return AnimeSubDubNotifier(prefs);
 });
 
 class AnimeSubDubNotifier extends StateNotifier<String> {
-  AnimeSubDubNotifier() : super(UserConfig.defaultAnimeSubDubPreference) {
-    _loadPreference();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadPreference() async {
-    final prefs = await SharedPreferences.getInstance();
-    state =
-        prefs.getString(animeSubDubKey) ??
-        UserConfig.defaultAnimeSubDubPreference;
+  AnimeSubDubNotifier(this._prefs) : super(UserConfig.defaultAnimeSubDubPreference) {
+    state = _prefs.getString(animeSubDubKey) ?? UserConfig.defaultAnimeSubDubPreference;
   }
 
   Future<void> setPreference(String preference) async {
     if (preference != 'sub' && preference != 'dub') return;
     state = preference;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(animeSubDubKey, preference);
+    await _prefs.setString(animeSubDubKey, preference);
   }
 
   String get displayName {
@@ -150,47 +133,44 @@ class AnimeSubDubNotifier extends StateNotifier<String> {
   }
 }
 
+// AniList Auto Sync Provider
 final aniListAutoSyncProvider =
     StateNotifierProvider<AniListAutoSyncNotifier, bool>((ref) {
-      return AniListAutoSyncNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return AniListAutoSyncNotifier(prefs);
     });
 
 class AniListAutoSyncNotifier extends StateNotifier<bool> {
-  AniListAutoSyncNotifier() : super(UserConfig.defaultAniListAutoSync) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state =
-        prefs.getBool(aniListAutoSyncKey) ?? UserConfig.defaultAniListAutoSync;
+  AniListAutoSyncNotifier(this._prefs) : super(UserConfig.defaultAniListAutoSync) {
+    state = _prefs.getBool(aniListAutoSyncKey) ?? UserConfig.defaultAniListAutoSync;
   }
 
   Future<void> setEnabled(bool enabled) async {
     state = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(aniListAutoSyncKey, enabled);
+    await _prefs.setBool(aniListAutoSyncKey, enabled);
   }
 }
 
 // Episode Check Enabled Provider
 final episodeCheckEnabledProvider =
     StateNotifierProvider<EpisodeCheckEnabledNotifier, bool>((ref) {
-      return EpisodeCheckEnabledNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return EpisodeCheckEnabledNotifier(prefs);
     });
 
 class EpisodeCheckEnabledNotifier extends StateNotifier<bool> {
-  EpisodeCheckEnabledNotifier() : super(UserConfig.defaultEpisodeCheckEnabled) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    state = await EpisodeCheckService.isEnabled();
+  EpisodeCheckEnabledNotifier(this._prefs) : super(UserConfig.defaultEpisodeCheckEnabled) {
+    state = _prefs.getBool(episodeCheckEnabledKey) ?? UserConfig.defaultEpisodeCheckEnabled;
   }
 
   Future<void> toggle() async {
-    state = !state;
-    await EpisodeCheckService.setEnabled(state);
+    final newValue = !state;
+    state = newValue;
+    await EpisodeCheckService.setEnabled(newValue);
   }
 
   Future<void> setEnabled(bool enabled) async {
@@ -202,17 +182,16 @@ class EpisodeCheckEnabledNotifier extends StateNotifier<bool> {
 // Episode Check Frequency Provider
 final episodeCheckFrequencyProvider =
     StateNotifierProvider<EpisodeCheckFrequencyNotifier, int>((ref) {
-      return EpisodeCheckFrequencyNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return EpisodeCheckFrequencyNotifier(prefs);
     });
 
 class EpisodeCheckFrequencyNotifier extends StateNotifier<int> {
-  EpisodeCheckFrequencyNotifier()
-    : super(UserConfig.defaultEpisodeCheckFrequencyHours) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    state = await EpisodeCheckService.getFrequency();
+  EpisodeCheckFrequencyNotifier(this._prefs)
+    : super(UserConfig.defaultEpisodeCheckFrequencyHours) {
+    state = _prefs.getInt(episodeCheckFrequencyKey) ?? UserConfig.defaultEpisodeCheckFrequencyHours;
   }
 
   Future<void> setFrequency(int hours) async {
@@ -245,142 +224,125 @@ final easterEggVersionTapCountProvider = StateProvider<int>((ref) => 0);
 
 final easterEggUnlockedProvider =
     StateNotifierProvider<EasterEggUnlockedNotifier, bool>((ref) {
-      return EasterEggUnlockedNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return EasterEggUnlockedNotifier(prefs);
     });
 
 class EasterEggUnlockedNotifier extends StateNotifier<bool> {
-  EasterEggUnlockedNotifier() : super(false) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    final wasEnabledBefore = prefs.getBool(easterEggHomeLogoKey) ?? false;
-    state = prefs.getBool(easterEggUnlockedKey) ?? wasEnabledBefore;
+  EasterEggUnlockedNotifier(this._prefs) : super(false) {
+    final wasEnabledBefore = _prefs.getBool(easterEggHomeLogoKey) ?? false;
+    state = _prefs.getBool(easterEggUnlockedKey) ?? wasEnabledBefore;
   }
 
   Future<void> setUnlocked(bool unlocked) async {
     state = unlocked;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(easterEggUnlockedKey, unlocked);
+    await _prefs.setBool(easterEggUnlockedKey, unlocked);
   }
 }
 
 final easterEggHomeLogoProvider =
     StateNotifierProvider<EasterEggHomeLogoNotifier, bool>((ref) {
-      return EasterEggHomeLogoNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return EasterEggHomeLogoNotifier(prefs);
     });
 
 class EasterEggHomeLogoNotifier extends StateNotifier<bool> {
-  EasterEggHomeLogoNotifier() : super(false) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(easterEggHomeLogoKey) ?? false;
+  EasterEggHomeLogoNotifier(this._prefs) : super(false) {
+    state = _prefs.getBool(easterEggHomeLogoKey) ?? false;
   }
 
   Future<void> setEnabled(bool enabled) async {
     state = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(easterEggHomeLogoKey, enabled);
+    await _prefs.setBool(easterEggHomeLogoKey, enabled);
   }
 }
 
 final hideAdultContentProvider =
     StateNotifierProvider<HideAdultContentNotifier, bool>((ref) {
-      return HideAdultContentNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return HideAdultContentNotifier(prefs);
     });
 
 class HideAdultContentNotifier extends StateNotifier<bool> {
-  HideAdultContentNotifier() : super(true) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(hideAdultContentKey) ?? true;
+  HideAdultContentNotifier(this._prefs) : super(true) {
+    state = _prefs.getBool(hideAdultContentKey) ?? true;
   }
 
   Future<void> setEnabled(bool enabled) async {
     state = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(hideAdultContentKey, enabled);
+    await _prefs.setBool(hideAdultContentKey, enabled);
   }
 }
 
 final hideSpoilersProvider = StateNotifierProvider<HideSpoilersNotifier, bool>((
   ref,
 ) {
-  return HideSpoilersNotifier();
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return HideSpoilersNotifier(prefs);
 });
 
 class HideSpoilersNotifier extends StateNotifier<bool> {
-  HideSpoilersNotifier() : super(UserConfig.defaultHideSpoilers) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(hideSpoilersKey) ?? UserConfig.defaultHideSpoilers;
+  HideSpoilersNotifier(this._prefs) : super(UserConfig.defaultHideSpoilers) {
+    state = _prefs.getBool(hideSpoilersKey) ?? UserConfig.defaultHideSpoilers;
   }
 
   Future<void> setEnabled(bool enabled) async {
     state = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(hideSpoilersKey, enabled);
+    await _prefs.setBool(hideSpoilersKey, enabled);
   }
 }
 
 final scheduleTrackedOnlyProvider =
     StateNotifierProvider<ScheduleTrackedOnlyNotifier, bool>((ref) {
-      return ScheduleTrackedOnlyNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return ScheduleTrackedOnlyNotifier(prefs);
     });
 
 class ScheduleTrackedOnlyNotifier extends StateNotifier<bool> {
-  ScheduleTrackedOnlyNotifier() : super(false) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(scheduleTrackedOnlyKey) ?? false;
+  ScheduleTrackedOnlyNotifier(this._prefs) : super(false) {
+    state = _prefs.getBool(scheduleTrackedOnlyKey) ?? false;
   }
 
   Future<void> setEnabled(bool enabled) async {
     state = enabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(scheduleTrackedOnlyKey, enabled);
+    await _prefs.setBool(scheduleTrackedOnlyKey, enabled);
   }
 }
 
 final scheduleTrackedHintDismissedProvider =
     StateNotifierProvider<ScheduleTrackedHintDismissedNotifier, bool>((ref) {
-      return ScheduleTrackedHintDismissedNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return ScheduleTrackedHintDismissedNotifier(prefs);
     });
 
 class ScheduleTrackedHintDismissedNotifier extends StateNotifier<bool> {
-  ScheduleTrackedHintDismissedNotifier() : super(false) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(scheduleTrackedHintDismissedKey) ?? false;
+  ScheduleTrackedHintDismissedNotifier(this._prefs) : super(false) {
+    state = _prefs.getBool(scheduleTrackedHintDismissedKey) ?? false;
   }
 
   Future<void> dismissForever() async {
     state = true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(scheduleTrackedHintDismissedKey, true);
+    await _prefs.setBool(scheduleTrackedHintDismissedKey, true);
   }
 }
 
 final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
   ref,
 ) {
-  return ThemeModeNotifier();
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return ThemeModeNotifier(prefs);
 });
 
 String themeModeDisplayName(ThemeMode mode) {
@@ -395,21 +357,16 @@ String themeModeDisplayName(ThemeMode mode) {
 }
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(ThemeMode.system) {
-    _loadThemeMode();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadThemeMode() async {
-    final prefs = await SharedPreferences.getInstance();
-    final rawMode =
-        prefs.getString(themeModeKey) ?? UserConfig.defaultThemeMode;
+  ThemeModeNotifier(this._prefs) : super(ThemeMode.system) {
+    final rawMode = _prefs.getString(themeModeKey) ?? UserConfig.defaultThemeMode;
     state = _fromStorageValue(rawMode);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     state = mode;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(themeModeKey, _toStorageValue(mode));
+    await _prefs.setString(themeModeKey, _toStorageValue(mode));
   }
 
   ThemeMode _fromStorageValue(String value) {
@@ -438,19 +395,15 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
 
 final homeFeedOrderProvider =
     StateNotifierProvider<HomeFeedOrderNotifier, List<String>>((ref) {
-      return HomeFeedOrderNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return HomeFeedOrderNotifier(prefs);
     });
 
 class HomeFeedOrderNotifier extends StateNotifier<List<String>> {
-  HomeFeedOrderNotifier() : super(UserConfig.defaultHomeFeedOrder) {
-    _loadOrder();
-  }
+  final SharedPreferences _prefs;
 
-  static const List<String> _allowed = UserConfig.defaultHomeFeedOrder;
-
-  Future<void> _loadOrder() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(homeFeedOrderKey)?.trim() ?? '';
+  HomeFeedOrderNotifier(this._prefs) : super(UserConfig.defaultHomeFeedOrder) {
+    final raw = _prefs.getString(homeFeedOrderKey)?.trim() ?? '';
     if (raw.isEmpty) {
       state = List<String>.from(UserConfig.defaultHomeFeedOrder);
       return;
@@ -465,11 +418,12 @@ class HomeFeedOrderNotifier extends StateNotifier<List<String>> {
     state = _normalize(parsed);
   }
 
+  static const List<String> _allowed = UserConfig.defaultHomeFeedOrder;
+
   Future<void> setOrder(List<String> order) async {
     final normalized = _normalize(order);
     state = normalized;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(homeFeedOrderKey, normalized.join(','));
+    await _prefs.setString(homeFeedOrderKey, normalized.join(','));
   }
 
   List<String> _normalize(List<String> order) {
@@ -490,22 +444,19 @@ class HomeFeedOrderNotifier extends StateNotifier<List<String>> {
 
 final updateReminderDisabledProvider =
     StateNotifierProvider<UpdateReminderDisabledNotifier, bool>((ref) {
-      return UpdateReminderDisabledNotifier();
+      final prefs = ref.watch(sharedPreferencesProvider);
+      return UpdateReminderDisabledNotifier(prefs);
     });
 
 class UpdateReminderDisabledNotifier extends StateNotifier<bool> {
-  UpdateReminderDisabledNotifier() : super(false) {
-    _loadSetting();
-  }
+  final SharedPreferences _prefs;
 
-  Future<void> _loadSetting() async {
-    final prefs = await SharedPreferences.getInstance();
-    state = prefs.getBool(updateReminderDisabledKey) ?? false;
+  UpdateReminderDisabledNotifier(this._prefs) : super(false) {
+    state = _prefs.getBool(updateReminderDisabledKey) ?? false;
   }
 
   Future<void> setDisabled(bool disabled) async {
     state = disabled;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(updateReminderDisabledKey, disabled);
+    await _prefs.setBool(updateReminderDisabledKey, disabled);
   }
 }
