@@ -86,14 +86,48 @@ final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
     _applyAdultFilter(items, hideAdult),
   );
 
-  return deduped
-      .where((item) {
-        if (item is! Map) return false;
-        final poster = item['poster_path']?.toString();
-        return poster != null && poster.isNotEmpty;
-      })
-      .take(10)
-      .toList();
+  final candidates = deduped.where((item) {
+    if (item is! Map) return false;
+    final poster = item['poster_path']?.toString();
+    return poster != null && poster.isNotEmpty;
+  }).toList();
+
+  final candidateDetails = await Future.wait(
+    candidates.map((item) async {
+      final id = item['id'] as int?;
+      if (id == null) return null;
+      try {
+        final posterFuture = ref.read(tvCarouselImageProvider(id).future);
+        final logoFuture = ref.read(tvLogoProvider(id).future);
+        final posterUrl = await posterFuture;
+        final logoUrl = await logoFuture;
+        if (posterUrl != null && posterUrl.trim().isNotEmpty) {
+          return {
+            'item': item,
+            'hasLogo': logoUrl != null && logoUrl.trim().isNotEmpty,
+          };
+        }
+      } catch (_) {}
+      return null;
+    }),
+  );
+
+  final validResults = candidateDetails.whereType<Map<String, dynamic>>().toList();
+
+  final List<Map<String, dynamic>> withLogo = [];
+  final List<Map<String, dynamic>> withoutLogo = [];
+
+  for (final res in validResults) {
+    final item = res['item'] as Map<String, dynamic>;
+    final hasLogo = res['hasLogo'] as bool;
+    if (hasLogo) {
+      withLogo.add(item);
+    } else {
+      withoutLogo.add(item);
+    }
+  }
+
+  return [...withLogo, ...withoutLogo].take(10).toList();
 });
 
 final popularAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
