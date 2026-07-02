@@ -49,7 +49,7 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Required for Flutter split/deferred component classes referenced during R8 minification.
     implementation("com.google.android.play:core:1.10.3")
 }

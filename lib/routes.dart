@@ -4,6 +4,7 @@ import 'package:namizo/screens/home/home.dart';
 import 'package:namizo/screens/search/search.dart';
 import 'package:namizo/screens/watchlist/watchlist.dart';
 import 'package:namizo/screens/schedule/schedule.dart';
+import 'package:namizo/screens/schedule/components/new_episodes.dart';
 import 'package:namizo/screens/settings/settings.dart';
 import 'package:namizo/screens/profile/profile.dart';
 import 'package:namizo/screens/profile/components/login.dart';
@@ -60,6 +61,11 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/profile',
       builder: (context, state) => const ProfileScreen(),
+    ),
+
+    GoRoute(
+      path: '/notifications',
+      builder: (context, state) => const NotificationsScreen(),
     ),
 
     GoRoute(

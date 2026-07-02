@@ -630,9 +630,13 @@ class SettingsScreen extends ConsumerWidget {
                       child: ReorderableListView.builder(
                         buildDefaultDragHandles: false,
                         itemCount: editable.length,
-                        onReorderItem: (oldIndex, newIndex) async {
+                        onReorder: (oldIndex, newIndex) async {
+                          int adjustedNewIndex = newIndex;
+                          if (adjustedNewIndex > oldIndex) {
+                            adjustedNewIndex -= 1;
+                          }
                           final item = editable.removeAt(oldIndex);
-                          editable.insert(newIndex, item);
+                          editable.insert(adjustedNewIndex, item);
                           setModalState(() {});
                           await ref
                               .read(homeFeedOrderProvider.notifier)

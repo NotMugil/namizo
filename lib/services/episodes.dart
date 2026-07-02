@@ -95,7 +95,7 @@ query MediaDetails($malId: Int) {
       const initSettings = InitializationSettings(android: androidSettings);
 
       await _notifications.initialize(
-        initSettings,
+        settings: initSettings,
         onDidReceiveNotificationResponse: _onNotificationTap,
       );
 
@@ -387,10 +387,10 @@ query MediaDetails($malId: Int) {
     if (episodes.length == 1) {
       final episode = episodes.first;
       await _notifications.show(
-        episode.hashCode,
-        'New Episode Available!',
-        '${episode.showName} S${episode.seasonNumber}E${episode.episodeNumber}: ${episode.episodeName}',
-        details,
+        id: episode.hashCode,
+        title: 'New Episode Available!',
+        body: '${episode.showName} S${episode.seasonNumber}E${episode.episodeNumber}: ${episode.episodeName}',
+        notificationDetails: details,
         payload: '${episode.showId}',
       );
     } else {
@@ -403,10 +403,10 @@ query MediaDetails($malId: Int) {
           : 'New episodes from ${showNames.take(3).join(", ")}${showNames.length > 3 ? " and more" : ""}';
 
       await _notifications.show(
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        title,
-        body,
-        details,
+        id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        title: title,
+        body: body,
+        notificationDetails: details,
       );
     }
   }

@@ -419,6 +419,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                       onTap: () async {
                                         final shareUrl =
                                             'https://myanimelist.net/anime/${media.id}';
+                                        // ignore: deprecated_member_use
                                         await Share.share(
                                           shareUrl,
                                           subject: mediaName,

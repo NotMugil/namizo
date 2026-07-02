@@ -3,7 +3,6 @@ import 'dart:async';
 
 // Flutter
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 
 // Third-party packages
 import 'package:cached_network_image/cached_network_image.dart';
@@ -182,7 +181,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       body: CustomScrollView(
         controller: _scrollController,
-        scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
+        cacheExtent: 1000,
         slivers: [
           SliverToBoxAdapter(
             child: RepaintBoundary(
