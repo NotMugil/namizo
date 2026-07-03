@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:namizo/core/config.dart';
@@ -11,19 +10,55 @@ import 'package:namizo/core/constants.dart';
 import 'package:namizo/core/defaults.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:namizo/models/user/new_episode.dart';
-import 'package:namizo/models/user/watchlist_item.dart';
+import 'package:namizo/cache/database.dart';
 
 /// Service for checking new episodes of watchlist TV shows.
 /// Uses WorkManager for battery-efficient background tasks (Android/iOS only).
 class EpisodeCheckService {
   static const String _taskName = 'episodeCheckTask';
-  static const String _boxName = AppConfigurations.newEpisodesBoxName;
   static const String _lastCheckKey = lastEpisodeCheckKey;
   static const String _frequencyKey = episodeCheckFrequencyKey;
   static const String _enabledKey = episodeCheckEnabledKey;
 
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
+
+  static AppDatabase? _dbInstance;
+  static AppDatabase get db => _dbInstance ??= AppDatabase();
+
+  static final List<NewEpisode> _cachedEpisodes = [];
+  static bool _loaded = false;
+
+  static Future<void> init() async {
+    await _initNotifications();
+    await _loadEpisodes();
+
+    if (_supportsBackgroundTasks) {
+      await Workmanager().initialize(
+        episodeCheckCallbackDispatcher,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      final enabled =
+          prefs.getBool(_enabledKey) ?? UserConfig.defaultEpisodeCheckEnabled;
+      if (enabled) {
+        await registerPeriodicTask();
+      }
+    }
+  }
+
+  static Future<void> refresh() async {
+    await _loadEpisodes();
+  }
+
+  static Future<void> _loadEpisodes() async {
+    try {
+      final list = await db.entriesDao.getAllNewEpisodes();
+      _cachedEpisodes.clear();
+      _cachedEpisodes.addAll(list.map(_toModel));
+      _loaded = true;
+    } catch (_) {}
+  }
 
   static Future<({int latestEpisode, String status})?> _fetchAniListLatest(int showId) async {
     try {
@@ -65,27 +100,6 @@ query MediaDetails($malId: Int) {
   }
 
   static bool get _supportsBackgroundTasks => true;
-
-  static Future<void> init() async {
-    await _initNotifications();
-
-    if (!Hive.isBoxOpen(_boxName)) {
-      await Hive.openBox<NewEpisode>(_boxName);
-    }
-
-    if (_supportsBackgroundTasks) {
-      await Workmanager().initialize(
-        episodeCheckCallbackDispatcher,
-      );
-
-      final prefs = await SharedPreferences.getInstance();
-      final enabled =
-          prefs.getBool(_enabledKey) ?? UserConfig.defaultEpisodeCheckEnabled;
-      if (enabled) {
-        await registerPeriodicTask();
-      }
-    }
-  }
 
   static Future<void> _initNotifications() async {
     try {
@@ -184,42 +198,35 @@ query MediaDetails($malId: Int) {
   }
 
   static List<NewEpisode> getNewEpisodes() {
-    if (!Hive.isBoxOpen(_boxName)) return [];
-    final box = Hive.box<NewEpisode>(_boxName);
-    return box.values.toList()
-      ..sort((a, b) => b.detectedAt.compareTo(a.detectedAt));
+    return List.from(_cachedEpisodes);
   }
 
   static int getUnreadCount() {
-    if (!Hive.isBoxOpen(_boxName)) return 0;
-    final box = Hive.box<NewEpisode>(_boxName);
-    return box.values.where((e) => !e.isRead).length;
+    return _cachedEpisodes.where((e) => !e.isRead).length;
   }
 
   static Future<void> markAsRead(String key) async {
-    if (!Hive.isBoxOpen(_boxName)) return;
-    final box = Hive.box<NewEpisode>(_boxName);
-    final episode = box.get(key);
-    if (episode != null) {
-      await box.put(key, episode.copyWith(isRead: true));
+    final index = _cachedEpisodes.indexWhere((e) => e.key == key);
+    if (index != -1) {
+      final updated = _cachedEpisodes[index].copyWith(isRead: true);
+      _cachedEpisodes[index] = updated;
+      await db.entriesDao.addNewEpisode(_toTableData(updated));
     }
   }
 
   static Future<void> markAllAsRead() async {
-    if (!Hive.isBoxOpen(_boxName)) return;
-    final box = Hive.box<NewEpisode>(_boxName);
-    for (final key in box.keys) {
-      final episode = box.get(key);
-      if (episode != null && !episode.isRead) {
-        await box.put(key, episode.copyWith(isRead: true));
+    for (var i = 0; i < _cachedEpisodes.length; i++) {
+      if (!_cachedEpisodes[i].isRead) {
+        final updated = _cachedEpisodes[i].copyWith(isRead: true);
+        _cachedEpisodes[i] = updated;
+        await db.entriesDao.addNewEpisode(_toTableData(updated));
       }
     }
   }
 
   static Future<void> clearAll() async {
-    if (!Hive.isBoxOpen(_boxName)) return;
-    final box = Hive.box<NewEpisode>(_boxName);
-    await box.clear();
+    _cachedEpisodes.clear();
+    await db.entriesDao.clearAllNewEpisodes();
   }
 
   static Future<int> checkNow() async {
@@ -239,13 +246,8 @@ query MediaDetails($malId: Int) {
       final connectivity = await Connectivity().checkConnectivity();
       if (connectivity.contains(ConnectivityResult.none)) return 0;
 
-      if (!Hive.isBoxOpen(AppConfigurations.watchlistBoxName)) {
-        await Hive.openBox<WatchlistItem>(AppConfigurations.watchlistBoxName);
-      }
-      final watchlistBox =
-          Hive.box<WatchlistItem>(AppConfigurations.watchlistBoxName);
-      final tvShows =
-          watchlistBox.values.where((item) => item.mediaType == 'tv').toList();
+      final watchListItems = await db.entriesDao.getAllItems();
+      final tvShows = watchListItems.where((item) => item.mediaType == 'tv').toList();
 
       if (tvShows.isEmpty) return 0;
 
@@ -254,11 +256,6 @@ query MediaDetails($malId: Int) {
       final lastCheck = lastCheckTimestamp != null
           ? DateTime.fromMillisecondsSinceEpoch(lastCheckTimestamp)
           : DateTime.now().subtract(const Duration(days: 7));
-
-      if (!Hive.isBoxOpen(_boxName)) {
-        await Hive.openBox<NewEpisode>(_boxName);
-      }
-      final episodesBox = Hive.box<NewEpisode>(_boxName);
 
       var newEpisodesFound = 0;
       final newEpisodesList = <NewEpisode>[];
@@ -275,8 +272,9 @@ query MediaDetails($malId: Int) {
           );
 
           for (final episode in episodes) {
-            if (!episodesBox.containsKey(episode.key)) {
-              await episodesBox.put(episode.key, episode);
+            final existing = await db.entriesDao.getNewEpisode(episode.key);
+            if (existing == null) {
+              await db.entriesDao.addNewEpisode(_toTableData(episode));
               newEpisodesList.add(episode);
               newEpisodesFound++;
             }
@@ -290,6 +288,7 @@ query MediaDetails($malId: Int) {
 
       if (newEpisodesFound > 0) {
         await _showNewEpisodeNotification(newEpisodesList);
+        await _loadEpisodes(); // Reload cache
       }
 
       return newEpisodesFound;
@@ -318,13 +317,9 @@ query MediaDetails($malId: Int) {
         return [];
       }
 
-      if (!Hive.isBoxOpen(_boxName)) {
-        await Hive.openBox<NewEpisode>(_boxName);
-      }
-      final episodesBox = Hive.box<NewEpisode>(_boxName);
-
+      final existingEpisodes = await db.entriesDao.getAllNewEpisodes();
       var highestKnownEpisode = 0;
-      for (final existing in episodesBox.values) {
+      for (final existing in existingEpisodes) {
         if (existing.showId == showId &&
             existing.episodeNumber > highestKnownEpisode) {
           highestKnownEpisode = existing.episodeNumber;
@@ -410,6 +405,35 @@ query MediaDetails($malId: Int) {
       );
     }
   }
+
+  static NewEpisode _toModel(NewEpisodeTableData data) {
+    return NewEpisode(
+      showId: data.showId,
+      showName: data.showName,
+      seasonNumber: data.seasonNumber,
+      episodeNumber: data.episodeNumber,
+      episodeName: data.episodeName,
+      posterPath: data.posterPath,
+      airDate: data.airDate,
+      detectedAt: data.detectedAt,
+      isRead: data.isRead,
+    );
+  }
+
+  static NewEpisodeTableData _toTableData(NewEpisode model) {
+    return NewEpisodeTableData(
+      key: model.key,
+      showId: model.showId,
+      showName: model.showName,
+      seasonNumber: model.seasonNumber,
+      episodeNumber: model.episodeNumber,
+      episodeName: model.episodeName,
+      posterPath: model.posterPath,
+      airDate: model.airDate,
+      detectedAt: model.detectedAt,
+      isRead: model.isRead,
+    );
+  }
 }
 
 /// WorkManager callback dispatcher (must be a top-level function).
@@ -417,15 +441,6 @@ query MediaDetails($malId: Int) {
 void episodeCheckCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     try {
-      await Hive.initFlutter();
-
-      if (!Hive.isAdapterRegistered(2)) {
-        Hive.registerAdapter(WatchlistItemAdapter());
-      }
-      if (!Hive.isAdapterRegistered(3)) {
-        Hive.registerAdapter(NewEpisodeAdapter());
-      }
-
       await EpisodeCheckService.initNotificationsForBackground();
       await EpisodeCheckService.performEpisodeCheckForBackground();
       return true;

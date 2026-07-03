@@ -9,8 +9,11 @@ import 'package:namizo/services/episodes.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/screens/schedule/components/components.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:namizo/domain/schedule/schedule.dart';
+import 'package:namizo/di/repositories.dart';
 
 import 'package:namizo/utils/utils.dart';
+
 
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({super.key});
@@ -21,9 +24,9 @@ class ScheduleScreen extends ConsumerStatefulWidget {
 
 class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
   DateTime _weekAnchor = DateTime.now();
-  List<AiringEntry> _allAiring = const [];
-  List<AiringEntry> _selectedWeekAniListAiring = const [];
-  final Map<String, List<AiringEntry>> _aniListWeekCache = {};
+  List<AiringSchedule> _allAiring = const [];
+  List<AiringSchedule> _selectedWeekAniListAiring = const [];
+  final Map<String, List<AiringSchedule>> _aniListWeekCache = {};
   final Map<int, String?> _tvdbBannerByShowId = {};
   final Set<int> _loadingTvdbBannerIds = <int>{};
   bool _isLoading = true;
@@ -52,7 +55,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     );
   }
 
-  List<AiringEntry> _weeklyEntries(List<AiringEntry> source) {
+  List<AiringSchedule> _weeklyEntries(List<AiringSchedule> source) {
     final weekStart = _startOfWeek(_weekAnchor);
     final weekEnd = weekStart.add(const Duration(days: 7));
 
@@ -72,16 +75,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
   List<_DaySection> _groupByWeek(
     DateTime weekStart,
-    List<AiringEntry> entries,
+    List<AiringSchedule> entries,
   ) {
-    final grouped = <DateTime, List<AiringEntry>>{};
+    final grouped = <DateTime, List<AiringSchedule>>{};
     for (final entry in entries) {
       final day = DateTime(
         entry.airDate.year,
         entry.airDate.month,
         entry.airDate.day,
       );
-      grouped.putIfAbsent(day, () => <AiringEntry>[]).add(entry);
+      grouped.putIfAbsent(day, () => <AiringSchedule>[]).add(entry);
     }
 
     return List<_DaySection>.generate(7, (index) {
@@ -93,7 +96,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       final key = DateTime(day.year, day.month, day.day);
       return _DaySection(
         day: key,
-        entries: grouped[key] ?? const <AiringEntry>[],
+        entries: grouped[key] ?? const <AiringSchedule>[],
       );
     }, growable: false);
   }
@@ -124,16 +127,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
     setState(() => _isWeekLoading = true);
     try {
-      final raw = await ref
-          .read(aniListServiceProvider)
-          .getAiringScheduleRange(start: weekStart, end: weekEnd);
+      final repository = ref.read(scheduleRepositoryProvider);
+      final result = await repository.getAiringScheduleRange(
+        start: weekStart.millisecondsSinceEpoch ~/ 1000,
+        end: weekEnd.millisecondsSinceEpoch ~/ 1000,
+      );
 
-      final parsed =
-          raw
-              .map(AiringEntry.fromJson)
-              .whereType<AiringEntry>()
-              .toList(growable: false)
-            ..sort((a, b) => a.airDate.compareTo(b.airDate));
+      final parsed = result.fold(
+        (list) => list,
+        (failure) => throw failure,
+      );
 
       if (!mounted) return;
       _aniListWeekCache[cacheKey] = parsed;
@@ -156,7 +159,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     }
   }
 
-  Future<void> _primeWeekBannerUrls(List<AiringEntry> entries) async {
+  Future<void> _primeWeekBannerUrls(List<AiringSchedule> entries) async {
     final ids = entries
         .map((entry) => entry.showId)
         .where((id) => id > 0)
@@ -171,11 +174,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     if (pending.isEmpty) return;
 
     _loadingTvdbBannerIds.addAll(pending);
-    final tvdbService = ref.read(tvdbMetadataServiceProvider);
+    final repository = ref.read(animeRepositoryProvider);
     final fetched = await Future.wait(
       pending.map((id) async {
         try {
-          final banner = await tvdbService.getTVShowBannerUrl(id);
+          final result = await repository.getAnimeDetails(id);
+          final banner = result.fold((a) => a.bannerPath ?? a.backdropPath, (f) => null);
           return MapEntry<int, String?>(id, banner);
         } catch (_) {
           return MapEntry<int, String?>(id, null);
@@ -192,11 +196,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     });
   }
 
-  List<AiringEntry> _mergeWeekEntries(
-    List<AiringEntry> primary,
-    List<AiringEntry> secondary,
+  List<AiringSchedule> _mergeWeekEntries(
+    List<AiringSchedule> primary,
+    List<AiringSchedule> secondary,
   ) {
-    final mergedByKey = <String, AiringEntry>{};
+    final mergedByKey = <String, AiringSchedule>{};
     final slotToCanonical = <String, String>{};
 
     for (final entry in [...primary, ...secondary]) {
@@ -227,7 +231,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     return merged;
   }
 
-  AiringEntry _preferEnglishTitle(AiringEntry current, AiringEntry next) {
+  AiringSchedule _preferEnglishTitle(AiringSchedule current, AiringSchedule next) {
     final currentHasJapanese = hasJapaneseText(current.showName);
     final nextHasJapanese = hasJapaneseText(next.showName);
 
@@ -485,7 +489,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
 class _DaySection {
   final DateTime day;
-  final List<AiringEntry> entries;
+  final List<AiringSchedule> entries;
 
   const _DaySection({required this.day, required this.entries});
 }

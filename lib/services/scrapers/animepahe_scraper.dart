@@ -27,6 +27,8 @@ class AnimepaheScraperService {
     String title,
     int season,
     int episode, {
+    int? anilistId,
+    int? malId,
     String subDub = 'sub',
     void Function(String)? onStatusUpdate,
   }) async {
@@ -39,73 +41,78 @@ class AnimepaheScraperService {
 
       String queryTitle = season > 1 ? '$title Season $season' : title;
 
+      int? idAni = anilistId;
+      int? idMal = malId;
+
       // --- 1. MAPPING PHASE (Prioritized to resolve absolute episode number & exact session) ---
       try {
-        onStatusUpdate?.call('Mapping: Querying AniList for "$queryTitle"...');
-        
-        final aniListReq = await http.post(
-          Uri.parse('https://graphql.anilist.co'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'query': 'query { Media(search: "$queryTitle", type: ANIME, sort: POPULARITY_DESC) { id idMal title { romaji english } } }'
-          }),
-        ).timeout(const Duration(seconds: 5));
+        if (idAni == null || idMal == null) {
+          onStatusUpdate?.call('Mapping: Querying AniList for "$queryTitle"...');
+          
+          final aniListReq = await http.post(
+            Uri.parse('https://graphql.anilist.co'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'query': 'query { Media(search: "$queryTitle", type: ANIME, sort: POPULARITY_DESC) { id idMal title { romaji english } } }'
+            }),
+          ).timeout(const Duration(seconds: 5));
 
-        if (aniListReq.statusCode == 200) {
-          final aniData = jsonDecode(aniListReq.body);
-          final media = aniData['data']?['Media'];
-          if (media != null) {
-            final int? idMal = media['idMal'];
-            final int? idAni = media['id'];
-            
-            if (idMal != null) {
-              onStatusUpdate?.call('Mapping: Resolving Session via MAL-Sync...');
-              final malReq = await http.get(
-                Uri.parse('https://api.malsync.moe/mal/anime/$idMal')
-              ).timeout(const Duration(seconds: 5));
+          if (aniListReq.statusCode == 200) {
+            final aniData = jsonDecode(aniListReq.body);
+            final media = aniData['data']?['Media'];
+            if (media != null) {
+              idMal ??= media['idMal'] as int?;
+              idAni ??= media['id'] as int?;
+            }
+          }
+        }
 
-              if (malReq.statusCode == 200) {
-                final malData = jsonDecode(malReq.body);
-                final paheData = malData['Sites']?['animepahe'];
-                if (paheData != null && paheData.isNotEmpty) {
-                  animeSession = paheData.values.first['identifier'] as String?;
-                  
-                  if (animeSession != null && int.tryParse(animeSession) != null) {
-                    onStatusUpdate?.call('Mapping: Resolving legacy Animepahe ID...');
-                    final finalUrl = await _bypassService.getFinalUrlViaWebView('https://animepahe.pw/a/$animeSession');
-                    if (finalUrl != null && finalUrl.contains('/anime/')) {
-                      animeSession = finalUrl.split('/anime/').last;
-                      _log('Resolved legacy ID to UUID session: $animeSession');
-                    } else {
-                      animeSession = null;
-                    }
-                  } else {
-                    _log('Successfully mapped to session $animeSession via MAL-Sync.');
-                  }
+        if (idMal != null) {
+          onStatusUpdate?.call('Mapping: Resolving Session via MAL-Sync...');
+          final malReq = await http.get(
+            Uri.parse('https://api.malsync.moe/mal/anime/$idMal')
+          ).timeout(const Duration(seconds: 5));
+
+          if (malReq.statusCode == 200) {
+            final malData = jsonDecode(malReq.body);
+            final paheData = malData['Sites']?['animepahe'];
+            if (paheData != null && paheData.isNotEmpty) {
+              animeSession = paheData.values.first['identifier'] as String?;
+              
+              if (animeSession != null && int.tryParse(animeSession) != null) {
+                onStatusUpdate?.call('Mapping: Resolving legacy Animepahe ID...');
+                final finalUrl = await _bypassService.getFinalUrlViaWebView('https://animepahe.pw/a/$animeSession');
+                if (finalUrl != null && finalUrl.contains('/anime/')) {
+                  animeSession = finalUrl.split('/anime/').last;
+                  _log('Resolved legacy ID to UUID session: $animeSession');
+                } else {
+                  animeSession = null;
                 }
+              } else {
+                _log('Successfully mapped to session $animeSession via MAL-Sync.');
               }
             }
+          }
+        }
 
-            if (idAni != null) {
-              onStatusUpdate?.call('Mapping: Resolving Episode via AniZip...');
-              final zipReq = await http.get(
-                Uri.parse('https://api.ani.zip/mappings?anilist_id=$idAni')
-              ).timeout(const Duration(seconds: 5));
+        if (idAni != null) {
+          onStatusUpdate?.call('Mapping: Resolving Episode via AniZip...');
+          final zipReq = await http.get(
+            Uri.parse('https://api.ani.zip/mappings?anilist_id=$idAni')
+          ).timeout(const Duration(seconds: 5));
 
-              if (zipReq.statusCode == 200) {
-                final zipData = jsonDecode(zipReq.body);
-                final episodesMap = zipData['episodes'] as Map<String, dynamic>?;
-                if (episodesMap != null) {
-                  for (var ep in episodesMap.values) {
-                    if (ep is Map) {
-                      final s = ep['seasonNumber'];
-                      final e = ep['episodeNumber'];
-                      if (s == season && e == episode) {
-                        absoluteEpisodeNumber = ep['absoluteEpisodeNumber'] as int?;
-                        _log('Resolved absolute episode number $absoluteEpisodeNumber via AniZip.');
-                        break;
-                      }
-                    }
+          if (zipReq.statusCode == 200) {
+            final zipData = jsonDecode(zipReq.body);
+            final episodesMap = zipData['episodes'] as Map<String, dynamic>?;
+            if (episodesMap != null) {
+              for (var ep in episodesMap.values) {
+                if (ep is Map) {
+                  final s = ep['seasonNumber'];
+                  final e = ep['episodeNumber'];
+                  if (s == season && e == episode) {
+                    absoluteEpisodeNumber = ep['absoluteEpisodeNumber'] as int?;
+                    _log('Resolved absolute episode number $absoluteEpisodeNumber via AniZip.');
+                    break;
                   }
                 }
               }

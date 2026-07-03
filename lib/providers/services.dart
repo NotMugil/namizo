@@ -1,10 +1,33 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:namizo/services/tvdb.dart';
 import 'package:namizo/services/anilist.dart';
+import 'package:namizo/di/network.dart';
 import 'package:namizo/services/streaming.dart';
 import 'package:namizo/services/history.dart';
 import 'package:namizo/core/cache.dart';
 import 'package:namizo/services/scrapers/animepahe_scraper.dart';
+import 'package:namizo/cache/database.dart';
+import 'package:namizo/cache/dao/anime.dart';
+import 'package:namizo/cache/dao/entries.dart';
+import 'package:namizo/cache/dao/history.dart';
+
+// Database & DAO Providers
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  final db = AppDatabase();
+  ref.onDispose(() => db.close());
+  return db;
+});
+
+final historyDaoProvider = Provider<HistoryDao>((ref) {
+  return ref.watch(appDatabaseProvider).historyDao;
+});
+
+final entriesDaoProvider = Provider<EntriesDao>((ref) {
+  return ref.watch(appDatabaseProvider).entriesDao;
+});
+
+final animeDaoProvider = Provider<AnimeDao>((ref) {
+  return ref.watch(appDatabaseProvider).animeDao;
+});
 
 // Cache service provider
 final cacheServiceProvider = Provider((ref) {
@@ -14,13 +37,8 @@ final cacheServiceProvider = Provider((ref) {
 });
 
 // Service Providers
-final tvdbMetadataServiceProvider = Provider<TvdbMetadataService>((ref) {
-  final cache = ref.watch(cacheServiceProvider);
-  final aniList = ref.watch(aniListServiceProvider);
-  return TvdbMetadataService(cache, aniList);
-});
 
-final aniListServiceProvider = Provider((ref) => AniListService());
+final aniListServiceProvider = Provider((ref) => AniListService(dio: ref.watch(aniListDioProvider)));
 
 final aniListAccountRefreshProvider = StateProvider<int>((ref) => 0);
 
@@ -66,4 +84,7 @@ final streamingServiceProvider = Provider((ref) {
   return StreamingService(scraper);
 });
 
-final watchHistoryServiceProvider = Provider((ref) => WatchHistoryService());
+final watchHistoryServiceProvider = Provider((ref) {
+  return WatchHistoryService(ref.watch(historyDaoProvider));
+});
+

@@ -8,6 +8,7 @@ import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/models/media/season_info.dart';
 import 'package:namizo/providers/dynamic_colors.dart';
 import 'package:namizo/providers/media.dart';
+import 'package:namizo/application/anime/provider.dart';
 import 'package:namizo/providers/settings.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/utils/utils.dart';
@@ -220,14 +221,25 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   Widget build(BuildContext context) {
     final hideSpoilers = ref.watch(hideSpoilersProvider);
     final seasonDataAsync = ref.watch(
-      seasonDataWithFallbackProvider((
-        showId: widget.media.id,
+      seasonEpisodesProvider((
+        anilistId: widget.media.id,
         seasonNumber: widget.season,
       )),
     );
 
     return seasonDataAsync.when(
-      data: (seasonData) {
+      data: (epList) {
+        final seasonData = SeasonData(
+          episodes: epList.map((ep) => EpisodeData(
+            episodeNumber: ep.episodeNumber,
+            episodeName: ep.episodeName,
+            overview: ep.overview,
+            stillPath: ep.stillPath,
+            voteAverage: ep.voteAverage,
+            runtime: ep.runtime,
+            airDate: ep.airDate,
+          )).toList(),
+        );
         final ranges = _buildRanges(seasonData.episodes);
         final filteredByRange = _selectedRange == null
             ? seasonData.episodes

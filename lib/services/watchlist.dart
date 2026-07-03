@@ -1,34 +1,78 @@
-import 'package:hive/hive.dart';
-import 'package:namizo/core/config.dart';
 import 'package:namizo/models/user/watchlist_item.dart';
+import 'package:namizo/cache/database.dart';
+import 'package:namizo/cache/dao/entries.dart';
 
 class WatchlistService {
-  static const String _boxName = AppConfigurations.watchlistBoxName;
+  final EntriesDao _dao;
+  List<WatchlistItem> _cachedItems = [];
+  bool _loaded = false;
 
-  Box<WatchlistItem> get _box => Hive.box<WatchlistItem>(_boxName);
+  WatchlistService(this._dao);
 
-  static Future<void> init() async {
-    await Hive.openBox<WatchlistItem>(_boxName);
+  Future<void> init() async {
+    if (_loaded) return;
+    await _loadItems();
   }
 
-  bool isInWatchlist(int mediaId) => _box.containsKey(mediaId);
+  Future<void> _loadItems() async {
+    final list = await _dao.getAllItems();
+    _cachedItems = list.map(_toModel).toList();
+    _loaded = true;
+  }
+
+  bool isInWatchlist(int mediaId) {
+    return _cachedItems.any((item) => item.id == mediaId);
+  }
 
   List<WatchlistItem> getAllItems() {
-    return _box.values.toList()
-      ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    return List.from(_cachedItems);
   }
 
   Future<void> addToWatchlist(WatchlistItem item) async {
-    await _box.put(item.id, item);
+    _cachedItems.removeWhere((x) => x.id == item.id);
+    _cachedItems.insert(0, item);
+    _cachedItems.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    await _dao.addToWatchlist(_toTableData(item));
   }
 
   Future<void> removeFromWatchlist(int mediaId) async {
-    await _box.delete(mediaId);
+    _cachedItems.removeWhere((item) => item.id == mediaId);
+    await _dao.removeFromWatchlist(mediaId);
   }
 
   Future<void> clearAll() async {
-    await _box.clear();
+    _cachedItems.clear();
+    await _dao.clearAllWatchlist();
   }
 
-  int get count => _box.length;
+  int get count => _cachedItems.length;
+
+  WatchlistItem _toModel(WatchlistItemTableData data) {
+    return WatchlistItem(
+      id: data.id,
+      title: data.title,
+      posterPath: data.posterPath,
+      backdropPath: data.backdropPath,
+      mediaType: data.mediaType,
+      addedAt: data.addedAt,
+      voteAverage: data.voteAverage,
+      releaseDate: data.releaseDate,
+      overview: data.overview,
+    );
+  }
+
+  WatchlistItemTableData _toTableData(WatchlistItem model) {
+    return WatchlistItemTableData(
+      id: model.id,
+      title: model.title,
+      posterPath: model.posterPath,
+      backdropPath: model.backdropPath,
+      mediaType: model.mediaType,
+      addedAt: model.addedAt,
+      voteAverage: model.voteAverage,
+      releaseDate: model.releaseDate,
+      overview: model.overview,
+      pendingSync: false,
+    );
+  }
 }

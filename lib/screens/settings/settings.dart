@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:namizo/providers/home.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
-import 'package:namizo/providers/watch_history.dart';
+import 'package:namizo/application/history/provider.dart';
 import 'package:namizo/providers/watchlist.dart';
+
 import 'package:namizo/services/episodes.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/widgets/toast.dart';
@@ -805,9 +806,9 @@ class SettingsScreen extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () async {
-              final historyService = ref.read(watchHistoryServiceProvider);
-              await historyService.clearAllHistory();
-              ref.invalidate(continueWatchingProvider);
+              final historyController = ref.read(watchHistoryControllerProvider);
+              await historyController.clearAllHistory();
+
 
               if (dialogContext.mounted) {
                 Navigator.pop(dialogContext);

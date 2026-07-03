@@ -1,18 +1,15 @@
 import 'dart:convert';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:namizo/core/config.dart';
 import 'package:namizo/models/user/watch_history.dart';
+import 'package:namizo/cache/database.dart';
+import 'package:namizo/cache/dao/history.dart';
 
 class WatchHistoryService {
-  late Box<String> _historyBox;
-  bool _initialized = false;
+  final HistoryDao _dao;
 
-  Future<void> init() async {
-    if (_initialized) return;
-    await Hive.initFlutter();
-    _historyBox = await Hive.openBox<String>(AppConfigurations.watchHistoryBoxName);
-    _initialized = true;
-  }
+  WatchHistoryService(this._dao);
+
+  // Maintain init signature for compatibility, no-op since Drift handles it
+  Future<void> init() async {}
 
   Future<void> updateProgress({
     required int tmdbId,
@@ -26,19 +23,15 @@ class WatchHistoryService {
     required Duration lastPosition,
     required Duration totalDuration,
   }) async {
-    if (!_initialized) await init();
-
     final key = '$tmdbId';
     final progressPercent = totalDuration.inSeconds > 0
         ? lastPosition.inSeconds / totalDuration.inSeconds
         : 0.0;
 
     WatchHistory history;
-    final existingJson = _historyBox.get(key);
-    if (existingJson != null) {
-      final existing = WatchHistory.fromJson(
-        Map<String, dynamic>.from(_parseJson(existingJson)),
-      );
+    final existingData = await _dao.getHistory(tmdbId);
+    if (existingData != null) {
+      final existing = _toModel(existingData);
       history = existing.copyWith(
         currentSeason: currentSeason,
         currentEpisode: currentEpisode,
@@ -86,22 +79,12 @@ class WatchHistoryService {
       history = history.copyWith(episodes: updatedEpisodes);
     }
 
-    await _historyBox.put(key, _toJsonString(history.toJson()));
+    await _dao.saveProgress(_toTableData(history));
   }
 
   Future<List<WatchHistory>> getAllHistory() async {
-    if (!_initialized) await init();
-    final histories = <WatchHistory>[];
-    for (final key in _historyBox.keys) {
-      final json = _historyBox.get(key as String);
-      if (json != null) {
-        histories.add(
-          WatchHistory.fromJson(Map<String, dynamic>.from(_parseJson(json))),
-        );
-      }
-    }
-    histories.sort((a, b) => b.lastWatchedAt.compareTo(a.lastWatchedAt));
-    return histories;
+    final list = await _dao.getAllHistory();
+    return list.map(_toModel).toList();
   }
 
   Future<List<WatchHistory>> getContinueWatching() async {
@@ -110,28 +93,70 @@ class WatchHistoryService {
   }
 
   Future<WatchHistory?> getHistory(int tmdbId) async {
-    if (!_initialized) await init();
-    final json = _historyBox.get('$tmdbId');
-    if (json != null) {
-      return WatchHistory.fromJson(
-        Map<String, dynamic>.from(_parseJson(json)),
-      );
+    final data = await _dao.getHistory(tmdbId);
+    if (data != null) {
+      return _toModel(data);
     }
     return null;
   }
 
   Future<void> deleteHistory(int tmdbId) async {
-    if (!_initialized) await init();
-    await _historyBox.delete('$tmdbId');
+    await _dao.deleteHistory(tmdbId);
   }
 
   Future<void> clearAllHistory() async {
-    if (!_initialized) await init();
-    await _historyBox.clear();
+    await _dao.clearAllHistory();
   }
 
-  Map<String, dynamic> _parseJson(String jsonString) =>
-      Map<String, dynamic>.from(jsonDecode(jsonString));
+  WatchHistory _toModel(WatchHistoryTableData data) {
+    final episodesMap = jsonDecode(data.episodesJson) as Map<String, dynamic>;
+    final episodes = episodesMap.map(
+      (key, value) => MapEntry(
+        key,
+        EpisodeProgress.fromJson(Map<String, dynamic>.from(value as Map)),
+      ),
+    );
+    return WatchHistory(
+      id: data.id,
+      tmdbId: data.tmdbId,
+      mediaType: data.mediaType,
+      title: data.title,
+      posterPath: data.posterPath,
+      currentSeason: data.currentSeason,
+      currentEpisode: data.currentEpisode,
+      totalSeasons: data.totalSeasons,
+      totalEpisodes: data.totalEpisodes,
+      lastPositionSeconds: data.lastPositionSeconds,
+      totalDurationSeconds: data.totalDurationSeconds,
+      progressPercent: data.progressPercent,
+      lastWatchedAt: data.lastWatchedAt,
+      createdAt: data.createdAt,
+      isCompleted: data.isCompleted,
+      episodes: episodes,
+    );
+  }
 
-  String _toJsonString(Map<String, dynamic> json) => jsonEncode(json);
+  WatchHistoryTableData _toTableData(WatchHistory model) {
+    final episodesJson = jsonEncode(
+      model.episodes.map((key, value) => MapEntry(key, value.toJson())),
+    );
+    return WatchHistoryTableData(
+      id: model.id,
+      tmdbId: model.tmdbId,
+      mediaType: model.mediaType,
+      title: model.title,
+      posterPath: model.posterPath,
+      currentSeason: model.currentSeason,
+      currentEpisode: model.currentEpisode,
+      totalSeasons: model.totalSeasons,
+      totalEpisodes: model.totalEpisodes,
+      lastPositionSeconds: model.lastPositionSeconds,
+      totalDurationSeconds: model.totalDurationSeconds,
+      progressPercent: model.progressPercent,
+      lastWatchedAt: model.lastWatchedAt,
+      createdAt: model.createdAt,
+      isCompleted: model.isCompleted,
+      episodesJson: episodesJson,
+    );
+  }
 }

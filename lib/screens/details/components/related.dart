@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/providers/dynamic_colors.dart';
-import 'package:namizo/services/tvdb.dart';
+import 'package:namizo/domain/anime/repository.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/utils/utils.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -11,14 +11,14 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 class RelatedMediaSection extends StatefulWidget {
   final Future<List<SearchResult>> relatedFuture;
   final DynamicColors colors;
-  final TvdbMetadataService tvdbService;
+  final AnimeRepository animeRepository;
   final bool showEasterEggOops;
 
   const RelatedMediaSection({
     super.key,
     required this.relatedFuture,
     required this.colors,
-    required this.tvdbService,
+    required this.animeRepository,
     required this.showEasterEggOops,
   });
 
@@ -54,7 +54,8 @@ class _RelatedMediaSectionState extends State<RelatedMediaSection> {
     final fetched = await Future.wait(
       pending.map((id) async {
         try {
-          final banner = await widget.tvdbService.getTVShowBannerUrl(id);
+          final result = await widget.animeRepository.getAnimeDetails(id);
+          final banner = result.fold((a) => a.bannerPath ?? a.backdropPath, (f) => null);
           return MapEntry<int, String?>(id, banner);
         } catch (_) {
           return MapEntry<int, String?>(id, null);

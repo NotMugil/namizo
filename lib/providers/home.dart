@@ -1,6 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
+import 'package:namizo/di/repositories.dart';
+import 'package:namizo/models/media/search_result.dart';
+import 'package:namizo/domain/anime/anime.dart';
+
 
 // ---------------------------------------------------------------------------
 // Shared filter helpers
@@ -60,7 +64,7 @@ List<dynamic> _applyAdultFilter(List<dynamic> items, bool hideAdultContent) {
 // ---------------------------------------------------------------------------
 
 final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(aniListServiceProvider);
+  final repository = ref.watch(animeRepositoryProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
   
   final now = DateTime.now();
@@ -75,13 +79,27 @@ final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
     season = 'fall';
   }
   
-  final results = await service.browseAnime(
+  final result = await repository.browseAnime(
+    page: 1,
     sortBy: 'popularity',
     season: season,
     startYear: now.year,
   );
   
-  final items = results.results.map((e) => e.toJson()).toList();
+  final List<Anime> animeList = result.fold((list) => list, (fail) => <Anime>[]);
+  final items = animeList.map((e) => SearchResult(
+    id: e.id,
+    title: e.title,
+    name: e.title,
+    posterPath: e.posterPath,
+    backdropPath: e.backdropPath,
+    mediaType: 'tv',
+    releaseDate: e.releaseDate,
+    firstAirDate: e.firstAirDate,
+    voteAverage: e.voteAverage,
+    overview: e.overview,
+    adult: e.adult,
+  ).toJson()).toList();
   final deduped = _dedupeRowItems(
     _applyAdultFilter(items, hideAdult),
   );
@@ -131,30 +149,69 @@ final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
 });
 
 final popularAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(aniListServiceProvider);
+  final repository = ref.watch(animeRepositoryProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
-  final results = await service.browseAnime(sortBy: 'popularity');
-  final items = results.results.map((e) => e.toJson()).toList();
+  final result = await repository.browseAnime(page: 1, sortBy: 'popularity');
+  final List<Anime> animeList = result.fold((list) => list, (fail) => <Anime>[]);
+  final items = animeList.map((e) => SearchResult(
+    id: e.id,
+    title: e.title,
+    name: e.title,
+    posterPath: e.posterPath,
+    backdropPath: e.backdropPath,
+    mediaType: 'tv',
+    releaseDate: e.releaseDate,
+    firstAirDate: e.firstAirDate,
+    voteAverage: e.voteAverage,
+    overview: e.overview,
+    adult: e.adult,
+  ).toJson()).toList();
   return _dedupeRowItems(
     _applyAdultFilter(items, hideAdult),
   );
 });
 
 final trendingAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(aniListServiceProvider);
+  final repository = ref.watch(animeRepositoryProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
-  final results = await service.browseAnime(sortBy: 'airing_now');
-  final items = results.results.map((e) => e.toJson()).toList();
+  final result = await repository.browseAnime(page: 1, sortBy: 'airing_now');
+  final List<Anime> animeList = result.fold((list) => list, (fail) => <Anime>[]);
+  final items = animeList.map((e) => SearchResult(
+    id: e.id,
+    title: e.title,
+    name: e.title,
+    posterPath: e.posterPath,
+    backdropPath: e.backdropPath,
+    mediaType: 'tv',
+    releaseDate: e.releaseDate,
+    firstAirDate: e.firstAirDate,
+    voteAverage: e.voteAverage,
+    overview: e.overview,
+    adult: e.adult,
+  ).toJson()).toList();
   return _dedupeRowItems(
     _applyAdultFilter(items, hideAdult),
   );
 });
 
 final topRatedAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
-  final service = ref.watch(aniListServiceProvider);
+  final repository = ref.watch(animeRepositoryProvider);
   final hideAdult = ref.watch(hideAdultContentProvider);
-  final results = await service.browseAnime(sortBy: 'score');
-  final items = results.results.map((e) => e.toJson()).toList();
+  final result = await repository.browseAnime(page: 1, sortBy: 'score');
+  final List<Anime> animeList = result.fold((list) => list, (fail) => <Anime>[]);
+  final items = animeList.map((e) => SearchResult(
+    id: e.id,
+    title: e.title,
+    name: e.title,
+    posterPath: e.posterPath,
+    backdropPath: e.backdropPath,
+    mediaType: 'tv',
+    releaseDate: e.releaseDate,
+    firstAirDate: e.firstAirDate,
+    voteAverage: e.voteAverage,
+    overview: e.overview,
+    adult: e.adult,
+  ).toJson()).toList();
   return _dedupeRowItems(
     _applyAdultFilter(items, hideAdult),
   );
@@ -169,13 +226,27 @@ FutureProvider<List<dynamic>> _genreProvider(
   String sortBy = 'popularity',
 }) {
   return FutureProvider<List<dynamic>>((ref) async {
-    final service = ref.watch(aniListServiceProvider);
+    final repository = ref.watch(animeRepositoryProvider);
     final hideAdult = ref.watch(hideAdultContentProvider);
-    final results = await service.browseAnime(
+    final result = await repository.browseAnime(
+      page: 1,
       sortBy: sortBy,
       genreLabels: [genre],
     );
-    final items = results.results.map((e) => e.toJson()).toList();
+    final List<Anime> animeList = result.fold((list) => list, (fail) => <Anime>[]);
+    final items = animeList.map((e) => SearchResult(
+      id: e.id,
+      title: e.title,
+      name: e.title,
+      posterPath: e.posterPath,
+      backdropPath: e.backdropPath,
+      mediaType: 'tv',
+      releaseDate: e.releaseDate,
+      firstAirDate: e.firstAirDate,
+      voteAverage: e.voteAverage,
+      overview: e.overview,
+      adult: e.adult,
+    ).toJson()).toList();
     return _dedupeRowItems(_applyAdultFilter(items, hideAdult));
   });
 }
@@ -205,22 +276,26 @@ final fantasyAnimeProvider = _genreProvider(
 // ---------------------------------------------------------------------------
 
 final tvLogoProvider = FutureProvider.family<String?, int>((ref, id) async {
-  return ref.watch(tvdbMetadataServiceProvider).getTVShowLogoUrl(id);
+  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
+  return result.fold((anime) => anime.logoPath, (fail) => null);
 });
 
 final tvBannerProvider = FutureProvider.family<String?, int>((ref, id) async {
-  return ref.watch(tvdbMetadataServiceProvider).getTVShowBannerUrl(id);
+  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
+  return result.fold((anime) => anime.bannerPath ?? anime.backdropPath, (fail) => null);
 });
 
 final tvPosterProvider = FutureProvider.family<String?, int>((ref, id) async {
-  return ref.watch(tvdbMetadataServiceProvider).getTVShowPosterUrl(id);
+  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
+  return result.fold((anime) => anime.posterPath, (fail) => null);
 });
 
 final tvCarouselImageProvider = FutureProvider.family<String?, int>((
   ref,
   id,
 ) async {
-  return ref.watch(tvdbMetadataServiceProvider).getTVShowNoTextPosterUrl(id);
+  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
+  return result.fold((anime) => anime.carouselPath ?? anime.posterPath, (fail) => null);
 });
 
 // ---------------------------------------------------------------------------

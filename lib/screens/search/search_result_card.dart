@@ -15,8 +15,7 @@ class SearchResultCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tvdbService = ref.watch(tvdbMetadataServiceProvider);
-    final posterUrl = tvdbService.getPosterUrl(media.posterPath);
+    final poster = posterUrl(media.posterPath);
     final title = media.title ?? media.name ?? 'Unknown';
     final year = formatYearOrNA(media.releaseDate ?? media.firstAirDate);
     final rating = media.voteAverage;
@@ -37,9 +36,9 @@ class SearchResultCard extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (posterUrl.isNotEmpty)
+              if (poster.isNotEmpty)
                 CachedNetworkImage(
-                  imageUrl: posterUrl,
+                  imageUrl: poster,
                   fit: BoxFit.cover,
                   width: double.infinity,
                   placeholder: (context, url) => Container(
