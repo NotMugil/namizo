@@ -524,7 +524,8 @@ class AnimeTvdbDataSource {
     final cached = await _cache.getRaw(cacheKey);
     if (cached != null) {
       try {
-        return SeasonData.fromJson(cached.cast<String, dynamic>());
+        final data = SeasonData.fromJson(cached.cast<String, dynamic>());
+        if (data.episodes.isNotEmpty) return data;
       } catch (_) {}
     }
 
@@ -1820,7 +1821,7 @@ class AnimeTvdbDataSource {
       cacheKey,
       (json) => SeasonData.fromJson(json),
     );
-    if (cached != null) return cached;
+    if (cached != null && cached.episodes.isNotEmpty) return cached;
 
     try {
       final mapping = await getMappingForMalId(showId);

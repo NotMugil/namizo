@@ -5,14 +5,14 @@ import 'package:namizo/data/anime/anilist.dart';
 import 'package:namizo/data/anime/tvdb.dart';
 import 'package:namizo/data/anime/mapping.dart';
 import 'package:namizo/data/anime/local.dart';
-import 'package:namizo/data/auth/tokens.dart';
 import 'package:namizo/data/list/anilist.dart';
 import 'package:namizo/data/list/local.dart';
 import 'package:namizo/data/player/providers/animepahe/mapping.dart';
 import 'package:namizo/data/player/providers/animepahe/datasource.dart';
 import 'package:namizo/data/player/providers/animepahe/provider.dart';
 import 'package:namizo/services/cloudflare_bypass_service.dart';
-import 'package:namizo/providers/services.dart';
+import 'database.dart';
+import 'services.dart';
 import 'network.dart';
 
 final historyLocalDataSourceProvider = Provider<HistoryLocalDataSource>((ref) {
@@ -46,9 +46,6 @@ final animeLocalDataSourceProvider = Provider<AnimeLocalDataSource>((ref) {
   return AnimeLocalDataSource(ref.watch(animeDaoProvider));
 });
 
-final tokenStorageProvider = Provider<TokenStorage>((ref) {
-  return TokenStorage();
-});
 
 final listAniListDataSourceProvider = Provider<ListAniListDataSource>((ref) {
   return ListAniListDataSource(ref.watch(aniListDioProvider));

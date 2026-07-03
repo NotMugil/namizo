@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:namizo/core/config.dart';
 import 'package:namizo/core/constants.dart';
 import 'package:namizo/core/network/interceptors/auth.dart';
-import 'repositories.dart';
+import 'auth.dart';
 import 'dart:async';
 
 class RateLimitInterceptor extends Interceptor {
