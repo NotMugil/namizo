@@ -11,7 +11,6 @@ import 'package:namizo/domain/auth/repository.dart';
 import 'package:namizo/data/auth/repository.dart';
 import 'package:namizo/domain/list/repository.dart';
 import 'package:namizo/data/list/repository.dart';
-import 'package:namizo/services/scrapers/animepahe_scraper.dart';
 import 'datasources.dart';
 
 final historyRepositoryProvider = Provider<HistoryRepository>((ref) {
@@ -32,7 +31,15 @@ final animeRepositoryProvider = Provider<AnimeRepository>((ref) {
 });
 
 final playerRepositoryProvider = Provider<PlayerRepository>((ref) {
-  return PlayerRepositoryImpl(ref.watch(animepaheScraperProvider));
+  // Priority-ordered list — first provider to return a non-null source wins.
+  // To add Kite or another source:
+  //   1. Create data/player/providers/kite/provider.dart implementing StreamingProvider
+  //   2. Wire it in di/datasources.dart (kiteStreamingProviderProvider)
+  //   3. Add ref.watch(kiteStreamingProviderProvider) to this list
+  return PlayerRepositoryImpl([
+    ref.watch(animepaheStreamingProviderProvider),
+    // ref.watch(kiteStreamingProviderProvider),  // ← add future providers here
+  ]);
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {

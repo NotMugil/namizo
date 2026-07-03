@@ -8,6 +8,10 @@ import 'package:namizo/data/anime/local.dart';
 import 'package:namizo/data/auth/tokens.dart';
 import 'package:namizo/data/list/anilist.dart';
 import 'package:namizo/data/list/local.dart';
+import 'package:namizo/data/player/providers/animepahe/mapping.dart';
+import 'package:namizo/data/player/providers/animepahe/datasource.dart';
+import 'package:namizo/data/player/providers/animepahe/provider.dart';
+import 'package:namizo/services/cloudflare_bypass_service.dart';
 import 'package:namizo/providers/services.dart';
 import 'network.dart';
 
@@ -54,4 +58,27 @@ final listLocalDataSourceProvider = Provider<ListLocalDataSource>((ref) {
   return ListLocalDataSource(ref.watch(entriesDaoProvider));
 });
 
+// ── Player datasources ──────────────────────────────────────────────────────
 
+final _animepaheMappingDataSourceProvider =
+    Provider<AnimepaheMappingDataSource>((ref) {
+  return AnimepaheMappingDataSource(
+    ref.watch(playerDaoProvider),
+    ref.watch(cloudflareBypassProvider),
+  );
+});
+
+final _animepaheDataSourceProvider = Provider<AnimepaheDataSource>((ref) {
+  return AnimepaheDataSource(ref.watch(cloudflareBypassProvider));
+});
+
+/// The Animepahe [StreamingProvider] — inject into [playerRepositoryProvider].
+/// To add a new source (e.g. Kite), create its provider analogously and add it
+/// to the list in [di/repositories.dart].
+final animepaheStreamingProviderProvider =
+    Provider<AnimepaheStreamingProvider>((ref) {
+  return AnimepaheStreamingProvider(
+    ref.watch(_animepaheMappingDataSourceProvider),
+    ref.watch(_animepaheDataSourceProvider),
+  );
+});

@@ -1,14 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/services/anilist.dart';
 import 'package:namizo/di/network.dart';
-import 'package:namizo/services/streaming.dart';
 import 'package:namizo/services/history.dart';
 import 'package:namizo/core/cache.dart';
-import 'package:namizo/services/scrapers/animepahe_scraper.dart';
 import 'package:namizo/cache/database.dart';
 import 'package:namizo/cache/dao/anime.dart';
 import 'package:namizo/cache/dao/entries.dart';
 import 'package:namizo/cache/dao/history.dart';
+import 'package:namizo/cache/dao/player.dart';
 import 'package:namizo/application/services/sync.dart';
 import 'package:namizo/di/repositories.dart';
 import 'package:namizo/di/datasources.dart';
@@ -30,6 +29,10 @@ final entriesDaoProvider = Provider<EntriesDao>((ref) {
 
 final animeDaoProvider = Provider<AnimeDao>((ref) {
   return ref.watch(appDatabaseProvider).animeDao;
+});
+
+final playerDaoProvider = Provider<PlayerDao>((ref) {
+  return ref.watch(appDatabaseProvider).playerDao;
 });
 
 // Cache service provider
@@ -81,11 +84,8 @@ final aniListTrackedAnimeProvider = FutureProvider<List<Map<String, dynamic>>>(
   },
 );
  
-// Streaming service provider (anime direct + embed fallback)
-final streamingServiceProvider = Provider((ref) {
-  final scraper = ref.watch(animepaheScraperProvider);
-  return StreamingService(scraper);
-});
+ 
+
 
 final watchHistoryServiceProvider = Provider((ref) {
   return WatchHistoryService(ref.watch(historyDaoProvider));
