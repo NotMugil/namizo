@@ -8,6 +8,7 @@ class AnimeMapper {
   static Anime toAnimeEntity({
     required Map<String, dynamic> aniListMap,
     int? tvdbId,
+    int? tvdbSeason,
     legacy.SeriesInfo? tvdbSeriesInfo,
     dynamic tvdbArtwork,
   }) {
@@ -108,6 +109,7 @@ class AnimeMapper {
       trailerUrl: trailerUrl,
       adult: aniListMap['isAdult'] as bool? ?? false,
       tvdbId: tvdbId,
+      tvdbSeason: tvdbSeason ?? 1,
       numberOfSeasons: numberOfSeasons,
       seasons: seasons,
     );

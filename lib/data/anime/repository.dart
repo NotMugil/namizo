@@ -66,6 +66,7 @@ class AnimeRepositoryImpl implements AnimeRepository {
       final anime = AnimeMapper.toAnimeEntity(
         aniListMap: aniListMap,
         tvdbId: tvdbId,
+        tvdbSeason: mapping?.tvdbSeason,
         tvdbSeriesInfo: tvdbSeriesInfo,
         tvdbArtwork: tvdbArtwork,
       );
@@ -215,6 +216,7 @@ class AnimeRepositoryImpl implements AnimeRepository {
           posterPath: s.imageUrl,
           genres: const [],
           adult: false,
+          tvdbSeason: 1,
           numberOfSeasons: 1,
           seasons: const [],
         );

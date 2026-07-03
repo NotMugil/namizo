@@ -449,7 +449,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                               child: _playAllButton(
                                 onTap: () {
                                   context.push(
-                                    '/player/${media.id}?season=1&episode=1',
+                                    '/player/${media.id}?season=${media.tvdbSeason}&episode=1',
                                   );
                                 },
                               ),
@@ -959,7 +959,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
               overview: media.overview,
               adult: media.adult,
             ),
-            season: 1,
+            season: media.tvdbSeason,
             colors: colors,
             scrollController: _scrollController,
             showEasterEggOops: showEasterEggOops,

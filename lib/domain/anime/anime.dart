@@ -37,6 +37,8 @@ class Anime {
   final bool adult;
   // Source: Mapping (ARM/Static/Local)
   final int? tvdbId;
+  // Source: Mapping
+  final int tvdbSeason;
   // Source: TVDB
   final int numberOfSeasons;
   // Source: TVDB
@@ -66,6 +68,7 @@ class Anime {
     this.trailerUrl,
     required this.adult,
     this.tvdbId,
+    required this.tvdbSeason,
     required this.numberOfSeasons,
     required this.seasons,
   });
@@ -91,6 +94,7 @@ class Anime {
       'trailerUrl': trailerUrl,
       'adult': adult,
       'tvdbId': tvdbId,
+      'tvdbSeason': tvdbSeason,
       'numberOfSeasons': numberOfSeasons,
       'seasons': seasons.map((s) => s.toJson()).toList(),
     };
@@ -117,6 +121,7 @@ class Anime {
       trailerUrl: json['trailerUrl'] as String?,
       adult: json['adult'] as bool? ?? false,
       tvdbId: json['tvdbId'] as int?,
+      tvdbSeason: json['tvdbSeason'] as int? ?? 1,
       numberOfSeasons: json['numberOfSeasons'] as int? ?? 1,
       seasons: (json['seasons'] as List? ?? [])
           .map((s) => SeasonInfoEntity.fromJson(s as Map<String, dynamic>))
