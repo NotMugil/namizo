@@ -9,11 +9,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project packages
-import 'package:namizo/models/models.dart';
+import 'package:namizo/models/models.dart' hide StreamSource;
 import 'package:namizo/providers/providers.dart';
+import 'package:namizo/di/repositories.dart';
+import 'package:namizo/domain/anime/episode.dart';
+import 'package:namizo/domain/player/source.dart';
 import 'package:namizo/screens/player/webview_player.dart';
-import 'package:namizo/services/services.dart';
+import 'package:namizo/screens/player/native_player.dart';
 import 'package:namizo/theme/theme.dart';
+import 'package:namizo/application/history/provider.dart';
+
 
 /// Screen wrapper for video playback handling embed iframe loading and direct stream sources.
 class PlayerScreen extends ConsumerStatefulWidget {
@@ -36,14 +41,13 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   // State
-  StreamResult? _streamResult;
+  StreamSource? _streamSource;
+  Duration? _startAt;
   bool _isLoading = true;
   String? _error;
   String _currentProvider = '';
-  int _currentProviderIndex = 0;
   int _currentEpisode = 0;
   SeasonData? _currentSeasonData;
-  bool _isDirectStream = false;
   
   bool _showControls = true;
   Timer? _controlsTimer;
@@ -52,8 +56,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   int? _lastAniListWatchingEpisode;
 
   SearchResult? get _selectedMedia => ref.read(selectedMediaProvider);
-  int get _providerCount =>
-      StreamingService.getTotalProviders(media: _selectedMedia);
 
   // Lifecycle
   @override
@@ -134,42 +136,68 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
       setState(() => _currentProvider = 'Fetching stream...');
 
-      final streamingService = ref.read(streamingServiceProvider);
-      final settingsQuality = ref.read(videoQualityProvider);
-      final manualQuality = ref.read(selectedQualityProvider);
-      final preferredQuality =
-          manualQuality ?? (settingsQuality == 'auto' ? null : settingsQuality);
+      final playerRepo = ref.read(playerRepositoryProvider);
       final subDubPref = ref.read(animeSubDubProvider);
 
-      final result = await streamingService.fetchStreamUrl(
-        media: media,
+      int? malId;
+      try {
+        final repository = ref.read(animeRepositoryProvider);
+        final detailsResult = await repository.getAnimeDetails(widget.mediaId);
+        final anime = detailsResult.fold((val) => val, (_) => null);
+        if (anime != null) {
+          malId = anime.malId;
+        }
+      } catch (_) {}
+
+      final source = await playerRepo.resolveSource(
+        title: media.title ?? media.name ?? '',
         season: widget.season,
         episode: _currentEpisode,
-        preferredQuality: preferredQuality,
-        providerIndex: _currentProviderIndex,
         subDubPreference: subDubPref,
+        anilistId: widget.mediaId,
+        malId: malId,
+        onStatusUpdate: (status) {
+          if (mounted) {
+            setState(() {
+              _currentProvider = status;
+            });
+          }
+        },
       );
 
-      if (result == null) {
-        if (_currentProviderIndex < _providerCount - 1) {
-          _currentProviderIndex++;
-          setState(() => _error = 'Provider unavailable, trying next...');
-          await Future.delayed(const Duration(milliseconds: 500));
-          _initializePlayer();
-          return;
-        }
-        throw Exception('Failed to get stream URL from all providers');
+      if (source == null) {
+        throw Exception('Failed to resolve streaming source');
       }
 
-      _streamResult = result;
-      _currentProvider = result.provider;
-      _isDirectStream = StreamingService.isDirectStream(
-        _currentProviderIndex,
-        media: media,
-      );
+      // Fetch starting position from watch history
+      Duration? startAt;
+      try {
+        final history = await ref.read(mediaHistoryProvider(widget.mediaId).future);
+        if (history != null) {
+          if (media.mediaType == 'tv') {
+            final epKey = 's${widget.season}e$_currentEpisode';
+            final epProgress = history.episodes[epKey];
+            if (epProgress != null) {
+              final pos = epProgress.lastPositionSeconds;
+              final dur = epProgress.totalDurationSeconds;
+              if (pos < dur * 0.95) {
+                startAt = Duration(seconds: pos);
+              }
+            }
+          } else {
+            final pos = history.lastPositionSeconds;
+            final dur = history.totalDurationSeconds;
+            if (pos < dur * 0.95) {
+              startAt = Duration(seconds: pos);
+            }
+          }
+        }
+      } catch (_) {}
 
       if (mounted) {
         setState(() {
+          _streamSource = source;
+          _startAt = startAt;
           _isLoading = false;
         });
       }
@@ -185,10 +213,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   Future<void> _fetchSeasonData() async {
     try {
-      final seasonData = await ref.read(tvdbMetadataServiceProvider).getSeasonInfo(
-            widget.mediaId,
-            widget.season,
-          );
+      final repository = ref.read(animeRepositoryProvider);
+      final result = await repository.getSeasonEpisodes(
+        anilistId: widget.mediaId,
+        seasonNumber: widget.season,
+      );
+      final epList = result.fold((list) => list, (fail) => <Episode>[]);
+      final seasonData = SeasonData(
+        episodes: epList.map((ep) => EpisodeData(
+          episodeNumber: ep.episodeNumber,
+          episodeName: ep.episodeName,
+          overview: ep.overview,
+          stillPath: ep.stillPath,
+          voteAverage: ep.voteAverage,
+          runtime: ep.runtime,
+          airDate: ep.airDate,
+        )).toList(),
+      );
       if (mounted) {
         setState(() {
           _currentSeasonData = seasonData;
@@ -211,7 +252,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (_hasNextEpisode()) {
       setState(() {
         _currentEpisode++;
-        _streamResult = null;
+        _streamSource = null;
         _lastAniListSyncedEpisode = null;
         _lastAniListWatchingEpisode = null;
       });
@@ -223,8 +264,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final media = _selectedMedia;
     if (media == null) return;
 
-    final historyService = ref.read(watchHistoryServiceProvider);
-    await historyService.updateProgress(
+    final historyController = ref.read(watchHistoryControllerProvider);
+    await historyController.updateProgress(
       tmdbId: widget.mediaId,
       mediaType: media.mediaType,
       title: media.title ?? media.name ?? 'Unknown',
@@ -236,15 +277,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       lastPosition: Duration(seconds: currentTime.toInt()),
       totalDuration: Duration(seconds: duration.toInt()),
     );
-    ref.read(watchHistoryRefreshProvider.notifier).refresh();
   }
 
   Future<void> _markWebViewAsCompleted(double duration) async {
     final media = _selectedMedia;
     if (media == null) return;
 
-    final historyService = ref.read(watchHistoryServiceProvider);
-    await historyService.updateProgress(
+    final historyController = ref.read(watchHistoryControllerProvider);
+    await historyController.updateProgress(
       tmdbId: widget.mediaId,
       mediaType: media.mediaType,
       title: media.title ?? media.name ?? 'Unknown',
@@ -256,7 +296,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       lastPosition: Duration(seconds: duration.toInt()),
       totalDuration: Duration(seconds: duration.toInt()),
     );
-    ref.read(watchHistoryRefreshProvider.notifier).refresh();
     await _syncAniListProgressIfNeeded();
   }
 
@@ -317,96 +356,175 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
 
 
+  void _showEpisodesOverlay() {
+    if (_currentSeasonData == null) return;
+    _controlsTimer?.cancel();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.black87,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Episodes',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: _currentSeasonData!.episodes.length,
+                    itemBuilder: (context, index) {
+                      final ep = _currentSeasonData!.episodes[index];
+                      final isCurrent = ep.episodeNumber == _currentEpisode;
+                      return ListTile(
+                        title: Text(
+                          'Episode ${ep.episodeNumber}: ${ep.episodeName}',
+                          style: TextStyle(color: isCurrent ? NamizoTheme.primary : Colors.white),
+                        ),
+                        selected: isCurrent,
+                        onTap: () {
+                          Navigator.pop(context);
+                          setState(() {
+                            _currentEpisode = ep.episodeNumber;
+                            _streamSource = null;
+                          });
+                          _initializePlayer();
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = _selectedMedia;
     final title = media?.title ?? media?.name ?? 'Video';
+    final isDirect = _streamSource is DirectSource;
 
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
         child: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) => _userActivityDetected(),
-          onPointerMove: (_) => _userActivityDetected(),
+          onPointerDown: (_) => isDirect ? null : _userActivityDetected(),
+          onPointerMove: (_) => isDirect ? null : _userActivityDetected(),
           child: Stack(
             children: [
-            // Video Player
-            if (!_isLoading && _streamResult != null)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: WebViewPlayer(
-                    key: ValueKey(_streamResult!.url),
-                    streamUrl: _streamResult!.url,
-                    title: title,
-                    headers: _streamResult!.headers,
-                    isM3U8: _streamResult!.isM3U8,
-                    isDirect: _isDirectStream,
-                    onPlayerEvent: _handlePlayerEvent,
-                  ),
-                ),
-              ),
-
-            // Top Bar Overlay
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: AnimatedOpacity(
-                opacity: _showControls ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                child: IgnorePointer(
-                  ignoring: !_showControls,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.black87, Colors.transparent],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.arrow_back, color: Colors.white),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                media?.mediaType == 'tv'
-                                    ? 'Season ${widget.season} • Episode $_currentEpisode'
-                                    : 'Movie',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
+              // Video Player
+              if (!_isLoading && _streamSource != null)
+                Positioned.fill(
+                  child: _streamSource is DirectSource
+                      ? NativePlayer(
+                          key: ValueKey((_streamSource as DirectSource).m3u8Url),
+                          url: (_streamSource as DirectSource).m3u8Url,
+                          headers: (_streamSource as DirectSource).headers,
+                          startAt: _startAt,
+                          title: title,
+                          subtitle: media?.mediaType == 'tv'
+                              ? 'Season ${widget.season} • Episode $_currentEpisode'
+                              : 'Movie',
+                          onProgress: (position, duration) {
+                            _handlePlayerEvent('time', position.inSeconds.toDouble(), duration.inSeconds.toDouble());
+                          },
+                          onEnded: () {
+                            _handlePlayerEvent('complete', 0, 0);
+                          },
+                          onBack: () => Navigator.of(context).pop(),
+                          onEpisodes: media?.mediaType == 'tv' ? _showEpisodesOverlay : null,
+                        )
+                      : Center(
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: WebViewPlayer(
+                              key: ValueKey((_streamSource as EmbedSource).embedUrl),
+                              streamUrl: (_streamSource as EmbedSource).embedUrl,
+                              title: title,
+                              headers: (_streamSource as EmbedSource).headers,
+                              isM3U8: false,
+                              isDirect: false,
+                              onPlayerEvent: _handlePlayerEvent,
+                            ),
                           ),
                         ),
-                      ],
+                ),
+
+              // Overlays (only for WebView / loading states)
+              if (!isDirect) ...[
+                // Top Bar Overlay
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: AnimatedOpacity(
+                    opacity: _showControls ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    child: IgnorePointer(
+                      ignoring: !_showControls,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Colors.black87, Colors.transparent],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back, color: Colors.white),
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    media?.mediaType == 'tv'
+                                        ? 'Season ${widget.season} • Episode $_currentEpisode'
+                                        : 'Movie',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              ],
 
 
 
@@ -453,7 +571,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             ElevatedButton.icon(
                               onPressed: () {
                                 setState(() {
-                                  _streamResult = null;
+                                  _streamSource = null;
                                 });
                                 _initializePlayer();
                               },
@@ -464,24 +582,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 foregroundColor: Colors.white,
                               ),
                             ),
-                            if (_currentProviderIndex < _providerCount - 1) ...[
-                              const SizedBox(width: 16),
-                              OutlinedButton.icon(
-                                onPressed: () {
-                                  setState(() {
-                                    _currentProviderIndex++;
-                                    _streamResult = null;
-                                  });
-                                  _initializePlayer();
-                                },
-                                icon: const Icon(Icons.skip_next),
-                                label: const Text('Next Server'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: const BorderSide(color: Colors.white54),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ],

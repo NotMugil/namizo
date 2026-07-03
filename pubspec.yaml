@@ -29,6 +29,14 @@ dependencies:
   youtube_player_flutter: ^10.0.1
   youtube_explode_dart: ^3.1.0
   flutter_inappwebview: ^6.1.5
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.7
+  screen_brightness: ^2.1.9
+  flutter_volume_controller: ^2.0.1
+  wakelock_plus: ^1.2.8
+  cronet_http: ^1.9.0
+  http: any
 
   # UI & Images
   cached_network_image: ^3.4.1
@@ -48,6 +56,9 @@ dependencies:
   share_plus: ^10.1.4
   path_provider: ^2.1.4
   permission_handler: ^12.0.3
+  drift: ^2.14.1
+  sqlite3_flutter_libs: ^0.5.17
+  path: ^1.9.0
 
   # Background Tasks & Notifications
   workmanager: ^0.9.0
@@ -69,16 +80,20 @@ dev_dependencies:
   json_serializable: ^6.8.0
   riverpod_generator: ^2.4.0
   hive_generator: ^2.0.1
+  drift_dev: ^2.14.1
 
   # Splash Screen & App Icon
   flutter_native_splash: ^2.4.2
   flutter_launcher_icons: ^0.14.2
+
 
 flutter:
   uses-material-design: true
 
   assets:
     - assets/images/
+    - assets/anime-list.json
+
 
   fonts:
     - family: Geist

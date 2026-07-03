@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:namizo/providers/watch_history.dart';
+import 'package:namizo/application/history/provider.dart';
 import 'package:namizo/widgets/media_card.dart';
 import 'package:namizo/theme/theme.dart';
+
 
 class ContinueWatchingRow extends ConsumerWidget {
   const ContinueWatchingRow({super.key});

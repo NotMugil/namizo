@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:namizo/providers/watchlist.dart';
 import 'package:namizo/providers/services.dart';
-import 'package:namizo/services/tvdb.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/utils/utils.dart';
 
@@ -23,7 +22,6 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
     final watchlist = ref.watch(watchlistProvider);
     final grouped = ref.watch(watchlistGroupedByStatusProvider);
     final theme = Theme.of(context);
-    final tvdbService = ref.watch(tvdbMetadataServiceProvider);
     const statuses = ['WATCHING', 'PLANNING', 'PAUSED', 'DROPPED', 'COMPLETED'];
 
     const titleWidget = Text(
@@ -121,7 +119,6 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
             child: _buildStatusGrid(
               context,
               grouped[selectedStatus] ?? const [],
-              tvdbService,
             ),
           ),
         ],
@@ -132,7 +129,6 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
   Widget _buildStatusGrid(
     BuildContext context,
     List<dynamic> items,
-    TvdbMetadataService tvdbService,
   ) {
     if (items.isEmpty) {
       return Center(
@@ -156,8 +152,7 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
-        final posterUrl = tvdbService.getPosterUrl(item.posterPath);
-        final artworkUrl = posterUrl;
+        final artworkUrl = posterUrl(item.posterPath);
         final formattedYear = formatYear(item.releaseDate);
         final year = formattedYear.isNotEmpty ? formattedYear : 'N/A';
         final rating = item.voteAverage;

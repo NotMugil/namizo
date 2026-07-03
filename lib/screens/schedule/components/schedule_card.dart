@@ -7,49 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:namizo/utils/url.dart';
 import 'package:namizo/widgets/app_icon.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-
-/// An entry from the weekly airing schedule.
-class AiringEntry {
-  final int showId;
-  final String showName;
-  final String? posterPath;
-  final DateTime airDate;
-  final int lastEpisode;
-  final int? totalEpisodes;
-  final double? score;
-
-  const AiringEntry({
-    required this.showId,
-    required this.showName,
-    required this.posterPath,
-    required this.airDate,
-    required this.lastEpisode,
-    required this.totalEpisodes,
-    required this.score,
-  });
-
-  String get totalEpisodesText =>
-      totalEpisodes != null && totalEpisodes! > 0 ? '$totalEpisodes' : '?';
-
-  static AiringEntry? fromJson(Map<String, dynamic> json) {
-    final id = (json['malid'] as num?)?.toInt();
-    final unix = (json['time'] as num?)?.toInt();
-    final title = json['title']?.toString();
-    if (id == null || unix == null || title == null || title.trim().isEmpty) {
-      return null;
-    }
-
-    return AiringEntry(
-      showId: id,
-      showName: title,
-      posterPath: json['picture']?.toString(),
-      airDate: DateTime.fromMillisecondsSinceEpoch(unix * 1000),
-      lastEpisode: (json['lastep'] as num?)?.toInt() ?? 0,
-      totalEpisodes: (json['totalep'] as num?)?.toInt(),
-      score: (json['score'] as num?)?.toDouble(),
-    );
-  }
-}
+import 'package:namizo/domain/schedule/schedule.dart';
 
 // Grayscale matrix used to desaturate non-watchlisted shows.
 const _grayscaleMatrix = ColorFilter.matrix(<double>[
@@ -77,7 +35,7 @@ const _grayscaleMatrix = ColorFilter.matrix(<double>[
 
 /// Card displayed for each show in the schedule list.
 class ScheduleCard extends StatelessWidget {
-  final AiringEntry entry;
+  final AiringSchedule entry;
   final bool inWatchlist;
 
   /// Pre-resolved banner URL from the parent (may be null/empty).
@@ -89,6 +47,7 @@ class ScheduleCard extends StatelessWidget {
     required this.inWatchlist,
     this.bannerUrl,
   });
+
 
   @override
   Widget build(BuildContext context) {

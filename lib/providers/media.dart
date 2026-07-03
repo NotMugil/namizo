@@ -14,32 +14,3 @@ final selectedEpisodeProvider = StateProvider<int>((ref) => 1);
 
 // Selected quality state
 final selectedQualityProvider = StateProvider<String?>((ref) => null);
-
-// Series info provider (for TV shows)
-final seriesInfoProvider = FutureProvider.family<SeriesInfo, int>((
-  ref,
-  showId,
-) async {
-  final tmdb = ref.watch(tvdbMetadataServiceProvider);
-  return await tmdb.getSeriesInfo(showId);
-});
-
-// Season data provider (episodes for a specific season)
-final seasonDataProvider =
-    FutureProvider.family<SeasonData, ({int showId, int seasonNumber})>((
-      ref,
-      params,
-    ) async {
-      final tmdb = ref.watch(tvdbMetadataServiceProvider);
-      return await tmdb.getSeasonInfo(params.showId, params.seasonNumber);
-    });
-
-// Season data provider with extended metadata fallback (EpisodeList only)
-final seasonDataWithFallbackProvider =
-    FutureProvider.family<SeasonData, ({int showId, int seasonNumber})>((
-      ref,
-      params,
-    ) async {
-      final tmdb = ref.watch(tvdbMetadataServiceProvider);
-      return await tmdb.getSeasonInfo(params.showId, params.seasonNumber);
-    });

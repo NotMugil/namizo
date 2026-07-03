@@ -5,8 +5,9 @@ import 'package:namizo/models/user/watchlist_item.dart';
 import '../services/watchlist.dart';
 
 final watchlistServiceProvider = Provider<WatchlistService>((ref) {
-  return WatchlistService();
+  return WatchlistService(ref.watch(entriesDaoProvider));
 });
+
 
 class WatchlistNotifier extends StateNotifier<int> {
   WatchlistNotifier() : super(0);

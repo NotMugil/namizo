@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/core/defaults.dart';
 import 'package:namizo/providers/home.dart';
 import 'package:namizo/providers/services.dart';
-import 'package:namizo/providers/watch_history.dart';
+import 'package:namizo/application/history/provider.dart';
 import 'package:namizo/providers/watchlist.dart';
+
 import 'package:namizo/widgets/content_row.dart';
 import 'package:namizo/widgets/continue_watching_row.dart';
 

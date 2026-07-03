@@ -6,28 +6,32 @@ import 'package:namizo/models/media/season_info.dart';
 import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/models/tvdb/tvdb_models.dart';
 import 'package:namizo/core/cache.dart';
-import 'package:namizo/services/anilist.dart';
+import 'package:namizo/data/anime/anilist.dart';
 import 'package:namizo/utils/url.dart' as img_util;
+import 'package:namizo/cache/database.dart';
+import 'package:namizo/cache/dao/anime.dart';
+import 'package:namizo/data/anime/mapper.dart';
 
-class TvdbMetadataService {
+class AnimeTvdbDataSource {
   static const bool _artworkDebug = bool.fromEnvironment(
     'TVDB_ARTWORK_DEBUG',
     defaultValue: false,
   );
 
   final CacheService _cache;
-  final AniListService _aniList;
+  final AnimeAniListDataSource _aniList;
+  final AnimeDao _animeDao;
   final Dio _mappingDio;
   final Dio _jikanDio;
   final Dio _tvdbDio;
   String? _token;
   Map<int, String>? _artworkTypeById;
 
-  TvdbMetadataService(this._cache, this._aniList)
+  AnimeTvdbDataSource(this._cache, this._aniList, this._animeDao)
     : _mappingDio = Dio(
         BaseOptions(
-          connectTimeout: const Duration(seconds: 20),
-          receiveTimeout: const Duration(seconds: 20),
+          connectTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 4),
         ),
       ),
       _jikanDio = Dio(
@@ -41,8 +45,8 @@ class TvdbMetadataService {
       _tvdbDio = Dio(
         BaseOptions(
           baseUrl: AppConfigurations.tvdbBaseUrl,
-          connectTimeout: extendedTimeout,
-          receiveTimeout: extendedTimeout,
+          connectTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 4),
           headers: {'Accept-Language': 'eng'},
         ),
       );
@@ -51,11 +55,14 @@ class TvdbMetadataService {
 
   Future<TvdbMappingEntry?> getMappingForMalId(int malId) async {
     if (!isEnabled) return null;
-    final cacheKey = 'tvdb_mapping_mal_$malId';
-    final cached = await _cache.getRaw(cacheKey);
+    final cached = await _animeDao.getTvdbMapping(malId);
     if (cached != null) {
-      final resolved = TvdbMappingEntry.fromJson(
-        cached.cast<String, dynamic>(),
+      final resolved = TvdbMappingEntry(
+        malId: cached.malId,
+        tvdbId: cached.tvdbId,
+        tvdbSeason: cached.tvdbSeason,
+        start: 0,
+        useMapping: true,
       );
       if (resolved.tvdbId > 0) return resolved;
     }
@@ -81,20 +88,31 @@ class TvdbMetadataService {
             start: 0,
             useMapping: true,
           );
-          await _cache.set(cacheKey, entry.toJson(), ttl: longCache);
+          await _animeDao.saveTvdbMapping(TvdbMappingTableData(
+            malId: malId,
+            tvdbId: tvdbId,
+            tvdbSeason: tvdbSeason,
+            updatedAt: DateTime.now(),
+          ));
           return entry;
         }
       }
 
       final parsed = await _resolveDynamicMappingForMalId(malId);
       if (parsed != null && parsed.tvdbId > 0) {
-        await _cache.set(cacheKey, parsed.toJson(), ttl: longCache);
+        await _animeDao.saveTvdbMapping(TvdbMappingTableData(
+          malId: malId,
+          tvdbId: parsed.tvdbId,
+          tvdbSeason: parsed.tvdbSeason,
+          updatedAt: DateTime.now(),
+        ));
       }
       return parsed;
     } catch (_) {
       return _resolveDynamicMappingForMalId(malId);
     }
   }
+
 
   Future<TvdbMappingEntry?> _resolveDynamicMappingForMalId(int malId) async {
     if (!isEnabled) return null;
@@ -526,16 +544,12 @@ class TvdbMetadataService {
         continue;
       }
 
-      String? name = (match['name'] ?? match['episodeName']) as String?;
-      String? overview = (match['overview'] ?? match['summary']) as String?;
-      final image =
-          (match['image'] ?? match['filename'] ?? match['thumbnail'])
-              as String?;
+      String? name = _safeString(match['name'] ?? match['episodeName']);
+      String? overview = _safeString(match['overview'] ?? match['summary']);
+      final image = _safeString(match['image'] ?? match['filename'] ?? match['thumbnail']);
       final score = (match['score'] as num?)?.toDouble();
       final runtime = (match['runtime'] as num?)?.toInt();
-      final aired =
-          (match['aired'] ?? match['airedAt'] ?? match['firstAired'])
-              as String?;
+      final aired = _safeString(match['aired'] ?? match['airedAt'] ?? match['firstAired']);
 
       final episodeId = (match['id'] as num?)?.toInt();
       final shouldTranslate =
@@ -567,6 +581,17 @@ class TvdbMetadataService {
     final enriched = SeasonData(episodes: enrichedEpisodes);
     await _cache.set(cacheKey, enriched.toJson(), ttl: longCache);
     return enriched;
+  }
+
+  String? _safeString(dynamic val) {
+    if (val == null) return null;
+    if (val is String) return val;
+    if (val is Map) {
+      final engVal = val['eng'] ?? val['en'];
+      if (engVal != null) return engVal.toString();
+      if (val.isNotEmpty) return val.values.first.toString();
+    }
+    return val.toString();
   }
 
 
@@ -1276,10 +1301,10 @@ class TvdbMetadataService {
         _selectArtworkUrl(
           series,
           policy: const _ArtworkSelectionPolicy(
-            mode: 'carousel-backdrop',
-            typeHints: ['banner', 'fanart', 'background'],
-            targetAspectRatio: 16 / 9,
-            preferLandscape: true,
+            mode: 'carousel-poster-no-text',
+            typeHints: ['poster', 'cover', 'keyart'],
+            targetAspectRatio: 2 / 3,
+            preferPortrait: true,
             preferNoText: true,
             strictNoText: true,
           ),
@@ -1287,10 +1312,10 @@ class TvdbMetadataService {
         _selectArtworkUrl(
           series,
           policy: const _ArtworkSelectionPolicy(
-            mode: 'carousel-poster-no-text',
-            typeHints: ['poster', 'cover', 'keyart'],
-            targetAspectRatio: 2 / 3,
-            preferPortrait: true,
+            mode: 'carousel-backdrop',
+            typeHints: ['banner', 'fanart', 'background'],
+            targetAspectRatio: 16 / 9,
+            preferLandscape: true,
             preferNoText: true,
             strictNoText: true,
           ),
@@ -1809,7 +1834,7 @@ class TvdbMetadataService {
         throw Exception('Anime details not found in AniList');
       }
 
-      final SearchResult mediaDetails = SearchResult.fromJson(details);
+      final animeDetails = AnimeMapper.toAnimeEntity(aniListMap: details);
 
       final nextAiring = details['nextAiringEpisode'];
       final nextEpisode = nextAiring is Map ? (nextAiring['episode'] as num?)?.toInt() : null;
@@ -1836,11 +1861,11 @@ class TvdbMetadataService {
         return EpisodeData(
           episodeNumber: episodeNumber,
           episodeName: 'Episode $episodeNumber',
-          overview: mediaDetails.overview,
-          stillPath: mediaDetails.posterPath,
-          voteAverage: mediaDetails.voteAverage,
+          overview: animeDetails.overview,
+          stillPath: animeDetails.posterPath,
+          voteAverage: animeDetails.voteAverage,
           runtime: 24,
-          airDate: mediaDetails.firstAirDate,
+          airDate: animeDetails.firstAirDate,
         );
       });
 
@@ -1872,7 +1897,7 @@ class TvdbMetadataService {
         throw Exception('Anime details not found in AniList');
       }
 
-      final SearchResult mediaDetails = SearchResult.fromJson(details);
+      final animeDetails = AnimeMapper.toAnimeEntity(aniListMap: details);
       final rawEpisodes = details['episodes'];
       final episodes = rawEpisodes is num ? rawEpisodes.toInt() : 0;
       
@@ -1884,8 +1909,8 @@ class TvdbMetadataService {
             id: showId,
             name: 'Season 1',
             seasonNumber: 1,
-            airDate: mediaDetails.firstAirDate,
-            posterPath: mediaDetails.posterPath,
+            airDate: animeDetails.firstAirDate,
+            posterPath: animeDetails.posterPath,
           ),
         ],
       );

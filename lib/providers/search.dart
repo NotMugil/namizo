@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
+import 'package:namizo/di/repositories.dart';
+
 
 // Search query state
 final searchQueryProvider = StateProvider<String>((ref) => '');
@@ -33,48 +35,56 @@ final searchResultsProvider = FutureProvider<SearchResults>((ref) async {
   final language = ref.watch(searchLanguageFilterProvider);
   final sortBy = ref.watch(searchSortProvider);
   final hideAdultContent = ref.watch(hideAdultContentProvider);
-  final aniList = ref.watch(aniListServiceProvider);
+  final repository = ref.watch(animeRepositoryProvider);
   final normalizedSort = sortBy == 'relevance' ? null : sortBy;
 
-  SearchResults results;
+  List<dynamic> animeList = [];
   try {
-    results = query.isEmpty
-        ? await aniList.browseAnime(
+    final result = query.isEmpty
+        ? await repository.browseAnime(
             page: page,
             language: language,
             sortBy: normalizedSort,
           )
-        : await aniList.searchAnime(
-            query,
+        : await repository.searchAnime(
+            query: query,
             page: page,
             language: language,
             sortBy: normalizedSort,
           );
-  } catch (_) {
-    results = SearchResults(
-      page: page,
-      results: const [],
-      totalPages: page == 1 ? 0 : page,
-      totalResults: 0,
-    );
-  }
+    animeList = result.fold((list) => list, (fail) => []);
+  } catch (_) {}
 
   final filteredResults = hideAdultContent
-      ? results.results.where((item) => !item.adult).toList(growable: false)
-      : results.results;
-  final artworkById = await aniList.getArtworkByMalIds(
-    filteredResults.map((item) => item.id),
-  );
+      ? animeList.where((item) => !item.adult).toList()
+      : animeList;
+
   final enrichedResults = filteredResults
       .map((item) {
-        final artwork = artworkById[item.id];
-        if (artwork == null) return item;
-        return item.copyWith(
-          posterPath: artwork.posterPath ?? item.posterPath,
-          backdropPath: artwork.backdropPath ?? item.backdropPath,
+        return SearchResult(
+          id: item.id,
+          title: item.title,
+          name: item.title,
+          posterPath: item.posterPath,
+          backdropPath: item.backdropPath,
+          mediaType: 'tv',
+          releaseDate: item.releaseDate,
+          firstAirDate: item.firstAirDate,
+          voteAverage: item.voteAverage,
+          overview: item.overview,
+          adult: item.adult,
         );
       })
-      .toList(growable: false);
+      .toList();
+
+  final totalPages = animeList.length < 25 ? page : page + 1;
+  final totalResults = page * 25 + (animeList.length < 25 ? 0 : 25);
+  final results = SearchResults(
+    page: page,
+    results: enrichedResults,
+    totalPages: totalPages,
+    totalResults: totalResults,
+  );
 
   // Update metadata
   ref.read(searchMetadataProvider.notifier).state = (

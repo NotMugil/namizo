@@ -3,14 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:namizo/core/cache.dart';
 import 'package:namizo/models/cache/cache_entry.dart';
-import 'package:namizo/models/user/new_episode.dart';
-import 'package:namizo/models/user/watchlist_item.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
 import 'package:namizo/providers/update.dart';
+import 'package:namizo/providers/watchlist.dart';
 import 'package:namizo/routes.dart';
 import 'package:namizo/services/cloudflare_bypass_service.dart';
 import 'package:namizo/services/episodes.dart';
@@ -19,13 +19,19 @@ import 'package:namizo/theme/font_family.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/widgets/cloudflare_bypass_widget.dart';
 import 'package:namizo/widgets/update_dialog.dart';
+import 'package:namizo/cache/database.dart';
 
 void main() async {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
   await _initHive();
+
+  final db = AppDatabase();
+  final watchlistService = WatchlistService(db.entriesDao);
+  await watchlistService.init();
 
   final cacheService = CacheService();
   await cacheService.init();
@@ -37,6 +43,8 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        watchlistServiceProvider.overrideWithValue(watchlistService),
         cacheServiceProvider.overrideWithValue(cacheService),
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
       ],
@@ -50,9 +58,6 @@ void main() async {
 Future<void> _initHive() async {
   await Hive.initFlutter();
   Hive.registerAdapter(CacheEntryAdapter());
-  Hive.registerAdapter(WatchlistItemAdapter());
-  Hive.registerAdapter(NewEpisodeAdapter());
-  await WatchlistService.init();
 }
 
 class NamizoApp extends ConsumerStatefulWidget {

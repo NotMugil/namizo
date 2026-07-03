@@ -17,6 +17,10 @@ import 'package:namizo/providers/providers.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/utils/utils.dart';
 import 'package:namizo/widgets/widgets.dart';
+import 'package:namizo/domain/anime/anime.dart';
+import 'package:namizo/di/repositories.dart';
+import 'package:namizo/models/tvdb/tvdb_models.dart' as tvdb_legacy;
+
 
 // Feature-local imports
 import 'package:namizo/screens/details/components/components.dart';
@@ -35,7 +39,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     with SingleTickerProviderStateMixin {
   static const List<String> _detailTabs = ['Episodes', 'Related', 'Similar'];
 
-  SearchResult? _media;
+  Anime? _media;
   List<String> _genres = const [];
   bool _aboutExpanded = false;
   bool _aboutOverflow = false;
@@ -83,60 +87,62 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     });
 
     try {
-      final tvdbService = ref.read(tvdbMetadataServiceProvider);
-      final aniListService = ref.read(aniListServiceProvider);
-      _relatedSeriesFuture = aniListService.getRelatedAnimeByMalId(widget.mediaId);
-      _similarSeriesFuture = tvdbService.getTVShowSimilarFromTvdb(
-        widget.mediaId,
+      final repository = ref.read(animeRepositoryProvider);
+      _relatedSeriesFuture = repository.getRelatedAnime(widget.mediaId).then((r) {
+        return r.fold(
+          (list) => list.map((a) => SearchResult(
+            id: a.id,
+            title: a.title,
+            name: a.title,
+            mediaType: 'tv',
+            posterPath: a.posterPath,
+          )).toList(),
+          (fail) => const <SearchResult>[],
+        );
+      });
+
+      _similarSeriesFuture = repository.getSimilarAnime(widget.mediaId).then((r) {
+        return r.fold(
+          (list) => list.map((a) => tvdb_legacy.TvdbSimilarSeries(
+            tvdbId: a.tvdbId ?? a.id,
+            malId: a.id,
+            sourceType: 'anime',
+            title: a.title,
+            overview: a.overview ?? '',
+            imageUrl: a.posterPath ?? '',
+            score: a.voteAverage ?? 0.0,
+            year: int.tryParse(a.releaseDate?.substring(0, 4) ?? '') ?? 0,
+          )).toList(),
+          (fail) => const <tvdb_legacy.TvdbSimilarSeries>[],
+        );
+      });
+
+      final result = await repository.getAnimeDetails(widget.mediaId);
+      final anime = result.fold(
+        (val) => val,
+        (fail) => throw fail,
       );
-      Map<String, dynamic>? detailsWithVideos;
 
-      int retries = 3;
-      Duration delay = const Duration(milliseconds: 500);
-
-      for (int attempt = 0; attempt < retries; attempt++) {
-        try {
-          detailsWithVideos = await aniListService.getAnimeDetailsByMalId(
-            widget.mediaId,
-          );
-          if (detailsWithVideos != null) {
-            detailsWithVideos['media_type'] = 'tv';
-          }
-          break;
-        } catch (e) {
-          if (attempt == retries - 1) rethrow;
-          await Future.delayed(delay);
-          delay *= 2;
-        }
-      }
-
-      final mediaDetails = SearchResult.fromJson(detailsWithVideos!);
+      final mediaDetails = SearchResult(
+        id: anime.id,
+        title: anime.title,
+        name: anime.title,
+        mediaType: 'tv',
+        posterPath: anime.posterPath,
+        backdropPath: anime.backdropPath,
+        overview: anime.overview,
+        voteAverage: anime.voteAverage,
+        releaseDate: anime.releaseDate,
+        firstAirDate: anime.firstAirDate,
+      );
       ref.read(selectedMediaProvider.notifier).state = mediaDetails;
 
-      final artwork = await Future.wait<String?>([
-        tvdbService.getTVShowCarouselImageUrl(widget.mediaId),
-        tvdbService.getTVShowBannerUrl(widget.mediaId),
-        tvdbService.getTVShowPosterUrl(widget.mediaId),
-      ]);
-
-      final preferredBackdrop =
-          resolveImageUrl(artwork[0]) ??
-          resolveImageUrl(artwork[1]) ??
-          resolveImageUrl(artwork[2]);
-      final preferredPoster = resolveImageUrl(artwork[2]);
-
-      final trailerUrl = extractTrailerUrl(detailsWithVideos);
-      final genres = (detailsWithVideos['genres'] as List<dynamic>? ?? [])
-          .map((genre) => (genre as Map<String, dynamic>)['name'] as String?)
-          .whereType<String>()
-          .toList();
-
       setState(() {
-        _media = mediaDetails;
-        _trailerUrl = trailerUrl;
-        _preferredBackdropUrl = preferredBackdrop;
-        _preferredPosterUrl = preferredPoster;
-        _genres = genres;
+        _media = anime;
+        _trailerUrl = anime.trailerUrl;
+        _preferredBackdropUrl = anime.carouselPath ?? anime.bannerPath ?? anime.backdropPath;
+        _preferredPosterUrl = anime.posterPath;
+        _genres = anime.genres;
         _activeTabIndex = 0;
         _isLoading = false;
       });
@@ -229,14 +235,13 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final tvdbService = ref.read(tvdbMetadataServiceProvider);
-    final fallbackBackdropUrl = tvdbService.getBackdropUrl(media.backdropPath);
-    final fallbackPosterUrl = tvdbService.getPosterUrl(media.posterPath);
-    final backdropUrl = _preferredBackdropUrl ?? fallbackBackdropUrl;
-    final posterUrl = _preferredPosterUrl ?? fallbackPosterUrl;
+    final fallbackBackdropUrl = backdropUrl(media.backdropPath);
+    final fallbackPosterUrl = posterUrl(media.posterPath);
+    final resolvedBackdropUrl = _preferredBackdropUrl ?? fallbackBackdropUrl;
+    final resolvedPosterUrl = _preferredPosterUrl ?? fallbackPosterUrl;
     final watchlistState = ref.watch(isInWatchlistProvider(media.id));
     final isInWatchlist = _watchlistOverride ?? watchlistState;
-    final colorsAsync = ref.watch(dynamicColorsProvider(posterUrl));
+    final colorsAsync = ref.watch(dynamicColorsProvider(resolvedPosterUrl));
     final colors = colorsAsync.valueOrNull ?? DynamicColors.fallback;
     final visibleHeartColor = visibleOnDark(colors.dominant);
 
@@ -295,9 +300,9 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (backdropUrl.isNotEmpty)
+                          if (resolvedBackdropUrl.isNotEmpty)
                             CachedNetworkImage(
-                              imageUrl: backdropUrl,
+                              imageUrl: resolvedBackdropUrl,
                               fit: BoxFit.cover,
                               errorWidget: (context, url, error) =>
                                   Container(color: colors.darkMuted),
@@ -652,7 +657,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     );
   }
 
-  Future<void> _toggleWatchlist(SearchResult media, bool isInWatchlist) async {
+  Future<void> _toggleWatchlist(Anime media, bool isInWatchlist) async {
     final watchlistService = ref.read(watchlistServiceProvider);
     final hasAniListLogin = ref.read(aniListViewerProvider).valueOrNull != null;
     final autoSyncAniList = ref.read(aniListAutoSyncProvider);
@@ -910,11 +915,11 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
 
   Widget _buildTVControls(
     BuildContext context,
-    SearchResult media,
+    Anime media,
     DynamicColors colors,
   ) {
     final showEasterEggOops = ref.watch(easterEggHomeLogoProvider);
-    final tvdbService = ref.read(tvdbMetadataServiceProvider);
+    final repository = ref.read(animeRepositoryProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -941,7 +946,19 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
         SizedBox(height: _activeTabIndex == 0 ? 14 : 0),
         if (_activeTabIndex == 0)
           EpisodeList(
-            media: media,
+            media: SearchResult(
+              id: media.id,
+              title: media.title,
+              name: media.title,
+              posterPath: media.posterPath,
+              backdropPath: media.backdropPath,
+              mediaType: 'tv',
+              releaseDate: media.releaseDate,
+              firstAirDate: media.firstAirDate,
+              voteAverage: media.voteAverage,
+              overview: media.overview,
+              adult: media.adult,
+            ),
             season: 1,
             colors: colors,
             scrollController: _scrollController,
@@ -949,18 +966,39 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           )
         else if (_activeTabIndex == 1)
           RelatedMediaSection(
-            relatedFuture: _relatedSeriesFuture ??= ref
-                .read(aniListServiceProvider)
-                .getRelatedAnimeByMalId(media.id),
+            relatedFuture: _relatedSeriesFuture ??= repository
+                .getRelatedAnime(media.id)
+                .then((r) => r.fold(
+                      (list) => list.map((a) => SearchResult(
+                        id: a.id,
+                        title: a.title,
+                        name: a.title,
+                        mediaType: 'tv',
+                        posterPath: a.posterPath,
+                      )).toList(),
+                      (fail) => const <SearchResult>[],
+                    )),
             colors: colors,
-            tvdbService: tvdbService,
+            animeRepository: repository,
             showEasterEggOops: showEasterEggOops,
           )
         else
           SimilarMediaSection(
-            similarFuture: _similarSeriesFuture ??= ref
-                .read(tvdbMetadataServiceProvider)
-                .getTVShowSimilarFromTvdb(media.id),
+            similarFuture: _similarSeriesFuture ??= repository
+                .getSimilarAnime(media.id)
+                .then((r) => r.fold(
+                      (list) => list.map((a) => tvdb_legacy.TvdbSimilarSeries(
+                        tvdbId: a.tvdbId ?? a.id,
+                        malId: a.id,
+                        sourceType: 'anime',
+                        title: a.title,
+                        overview: a.overview ?? '',
+                        imageUrl: a.posterPath ?? '',
+                        score: a.voteAverage ?? 0.0,
+                        year: int.tryParse(a.releaseDate?.substring(0, 4) ?? '') ?? 0,
+                      )).toList(),
+                      (fail) => const <tvdb_legacy.TvdbSimilarSeries>[],
+                    )),
             colors: colors,
             showEasterEggOops: showEasterEggOops,
           ),

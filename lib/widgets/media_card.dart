@@ -2,14 +2,15 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:namizo/models/user/watch_history.dart';
+import 'package:namizo/domain/history/progress.dart';
 import 'package:namizo/theme/theme.dart';
-import 'package:namizo/providers/services.dart';
+import 'package:namizo/utils/utils.dart';
 
 class MediaCard extends ConsumerStatefulWidget {
-  final WatchHistory history;
+  final WatchProgress history;
 
   const MediaCard({super.key, required this.history});
+
 
   @override
   ConsumerState<MediaCard> createState() => _MediaCardState();
@@ -46,8 +47,7 @@ class _MediaCardState extends ConsumerState<MediaCard>
 
   @override
   Widget build(BuildContext context) {
-    final tvdbService = ref.watch(tvdbMetadataServiceProvider);
-    final posterUrl = tvdbService.getPosterUrl(widget.history.posterPath);
+    final resolvedPosterUrl = posterUrl(widget.history.posterPath);
 
     return MouseRegion(
       onEnter: (_) => _animationController.forward(),
@@ -91,9 +91,9 @@ class _MediaCardState extends ConsumerState<MediaCard>
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
-                            child: posterUrl.isNotEmpty
+                            child: resolvedPosterUrl.isNotEmpty
                                 ? CachedNetworkImage(
-                                    imageUrl: posterUrl,
+                                    imageUrl: resolvedPosterUrl,
                                     height: 180,
                                     width: 130,
                                     fit: BoxFit.cover,
