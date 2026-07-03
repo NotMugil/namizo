@@ -1,16 +1,33 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:namizo/domain/player/repository.dart';
+import 'package:namizo/domain/player/provider.dart';
 import 'package:namizo/domain/player/source.dart';
-import 'package:namizo/services/scrapers/animepahe_scraper.dart';
-import 'kwik_extractor.dart';
 import 'hls_proxy.dart';
 
+void _log(String msg) {
+  if (kDebugMode) debugPrint('🎬 PlayerRepo: $msg');
+}
+
+/// Orchestrates a priority-ordered list of [StreamingProvider]s.
+///
+/// Providers are tried in order. The first non-null result wins.
+/// If all providers fail the method returns null.
+///
+/// ## Adding a new provider (e.g. Kite)
+/// 1. Create `data/player/providers/kite/provider.dart` implementing
+///    [StreamingProvider].
+/// 2. Inject it via `di/datasources.dart`.
+/// 3. Add it to the [providers] list in `di/repositories.dart` — order
+///    determines priority (index 0 = tried first).
+/// 4. No changes needed here or in any domain/application file.
 class PlayerRepositoryImpl implements PlayerRepository {
-  final AnimepaheScraperService _scraper;
+  final List<StreamingProvider> providers;
   final HlsProxyService _hlsProxy = HlsProxyService.instance;
 
-  PlayerRepositoryImpl(this._scraper);
+  /// [providers] is a priority-ordered list — first provider that returns a
+  /// non-null [StreamSource] wins. Pass at least one provider.
+  PlayerRepositoryImpl(this.providers) : assert(providers.isNotEmpty);
 
   @override
   Future<StreamSource?> resolveSource({
@@ -22,61 +39,35 @@ class PlayerRepositoryImpl implements PlayerRepository {
     int? malId,
     void Function(String status)? onStatusUpdate,
   }) async {
-    onStatusUpdate?.call('Fetching episode link...');
-    final streamResult = await _scraper.fetchStreamUrl(
-      title,
-      season,
-      episode,
-      anilistId: anilistId,
-      malId: malId,
-      subDub: subDubPreference,
-      onStatusUpdate: onStatusUpdate,
-    );
-
-    if (streamResult == null) {
+    if (anilistId == null) {
+      _log('resolveSource: anilistId is null — cannot resolve');
       return null;
     }
 
-    final url = streamResult.url;
-    if (url.contains('kwik.cx')) {
-      onStatusUpdate?.call('Extracting video stream...');
-      final extraction = await KwikExtractorService.extract(url);
-      if (extraction != null) {
-        onStatusUpdate?.call('Starting local proxy...');
-        await _hlsProxy.start();
-        
-        final proxiedUrl = _hlsProxy.getProxyUrl(
-          extraction.m3u8Url,
-          extraction.userAgent,
-          extraction.cookies,
-          referer: url,
-        );
+    for (final provider in providers) {
+      _log('Trying provider: ${provider.displayName}');
+      onStatusUpdate?.call('Trying ${provider.displayName}...');
 
-        final List<SubtitleTrack> subs = streamResult.subtitles.map((s) {
-          return SubtitleTrack(
-            id: s.lang,
-            language: s.lang,
-            label: s.lang.toUpperCase(),
-          );
-        }).toList();
+      final source = await provider.resolveSource(
+        anilistId: anilistId,
+        episodeNumber: episode,
+        malId: malId,
+        title: title,
+        season: season,
+        subDub: subDubPreference,
+        onStatusUpdate: onStatusUpdate,
+      );
 
-        return DirectSource(
-          m3u8Url: proxiedUrl,
-          headers: {
-            'User-Agent': extraction.userAgent,
-            'Referer': 'https://kwik.cx/',
-          },
-          subtitleTracks: subs,
-          availableQualities: streamResult.availableQualities,
-        );
+      if (source != null) {
+        _log('${provider.displayName} resolved successfully');
+        return source;
       }
+
+      _log('${provider.displayName} returned null — trying next provider');
     }
 
-    // Fallback: EmbedSource
-    return EmbedSource(
-      embedUrl: url,
-      headers: streamResult.headers,
-    );
+    _log('All providers exhausted — episode not available');
+    return null;
   }
 
   @override

@@ -9,9 +9,11 @@ import 'tables/entries.dart';
 import 'tables/history.dart';
 import 'tables/mappings.dart';
 import 'tables/new_episodes.dart';
+import 'tables/player_sessions.dart';
 import 'dao/anime.dart';
 import 'dao/entries.dart';
 import 'dao/history.dart';
+import 'dao/player.dart';
 
 part 'database.g.dart';
 
@@ -23,18 +25,20 @@ part 'database.g.dart';
     CachedAnimes,
     TvdbMappings,
     NewEpisodes,
+    PlayerSessionMappings,
   ],
   daos: [
     HistoryDao,
     EntriesDao,
     AnimeDao,
+    PlayerDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -42,6 +46,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         // Phase 6: add offline sync queue table
         await m.createTable(watchlistSyncQueue);
+      }
+      if (from < 3) {
+        // Phase 5 refactor: add provider session cache table
+        await m.createTable(playerSessionMappings);
       }
     },
   );

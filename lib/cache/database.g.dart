@@ -2710,6 +2710,299 @@ class NewEpisodesCompanion extends UpdateCompanion<NewEpisodeTableData> {
   }
 }
 
+class $PlayerSessionMappingsTable extends PlayerSessionMappings
+    with TableInfo<$PlayerSessionMappingsTable, PlayerSessionMappingData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PlayerSessionMappingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _providerNameMeta =
+      const VerificationMeta('providerName');
+  @override
+  late final GeneratedColumn<String> providerName = GeneratedColumn<String>(
+      'provider_name', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _anilistIdMeta =
+      const VerificationMeta('anilistId');
+  @override
+  late final GeneratedColumn<int> anilistId = GeneratedColumn<int>(
+      'anilist_id', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _providerSessionMeta =
+      const VerificationMeta('providerSession');
+  @override
+  late final GeneratedColumn<String> providerSession = GeneratedColumn<String>(
+      'provider_session', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [providerName, anilistId, providerSession, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'player_session_mappings';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<PlayerSessionMappingData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('provider_name')) {
+      context.handle(
+          _providerNameMeta,
+          providerName.isAcceptableOrUnknown(
+              data['provider_name']!, _providerNameMeta));
+    } else if (isInserting) {
+      context.missing(_providerNameMeta);
+    }
+    if (data.containsKey('anilist_id')) {
+      context.handle(_anilistIdMeta,
+          anilistId.isAcceptableOrUnknown(data['anilist_id']!, _anilistIdMeta));
+    } else if (isInserting) {
+      context.missing(_anilistIdMeta);
+    }
+    if (data.containsKey('provider_session')) {
+      context.handle(
+          _providerSessionMeta,
+          providerSession.isAcceptableOrUnknown(
+              data['provider_session']!, _providerSessionMeta));
+    } else if (isInserting) {
+      context.missing(_providerSessionMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {providerName, anilistId};
+  @override
+  PlayerSessionMappingData map(Map<String, dynamic> data,
+      {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlayerSessionMappingData(
+      providerName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}provider_name'])!,
+      anilistId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}anilist_id'])!,
+      providerSession: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}provider_session'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $PlayerSessionMappingsTable createAlias(String alias) {
+    return $PlayerSessionMappingsTable(attachedDatabase, alias);
+  }
+}
+
+class PlayerSessionMappingData extends DataClass
+    implements Insertable<PlayerSessionMappingData> {
+  /// Identifier of the streaming provider, e.g. 'animepahe', 'kite'.
+  final String providerName;
+
+  /// AniList entry ID (season-scoped — each AniList ID is one season).
+  final int anilistId;
+
+  /// Provider-side show/series session or ID string.
+  final String providerSession;
+  final DateTime updatedAt;
+  const PlayerSessionMappingData(
+      {required this.providerName,
+      required this.anilistId,
+      required this.providerSession,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['provider_name'] = Variable<String>(providerName);
+    map['anilist_id'] = Variable<int>(anilistId);
+    map['provider_session'] = Variable<String>(providerSession);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PlayerSessionMappingsCompanion toCompanion(bool nullToAbsent) {
+    return PlayerSessionMappingsCompanion(
+      providerName: Value(providerName),
+      anilistId: Value(anilistId),
+      providerSession: Value(providerSession),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PlayerSessionMappingData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlayerSessionMappingData(
+      providerName: serializer.fromJson<String>(json['providerName']),
+      anilistId: serializer.fromJson<int>(json['anilistId']),
+      providerSession: serializer.fromJson<String>(json['providerSession']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'providerName': serializer.toJson<String>(providerName),
+      'anilistId': serializer.toJson<int>(anilistId),
+      'providerSession': serializer.toJson<String>(providerSession),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PlayerSessionMappingData copyWith(
+          {String? providerName,
+          int? anilistId,
+          String? providerSession,
+          DateTime? updatedAt}) =>
+      PlayerSessionMappingData(
+        providerName: providerName ?? this.providerName,
+        anilistId: anilistId ?? this.anilistId,
+        providerSession: providerSession ?? this.providerSession,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  PlayerSessionMappingData copyWithCompanion(
+      PlayerSessionMappingsCompanion data) {
+    return PlayerSessionMappingData(
+      providerName: data.providerName.present
+          ? data.providerName.value
+          : this.providerName,
+      anilistId: data.anilistId.present ? data.anilistId.value : this.anilistId,
+      providerSession: data.providerSession.present
+          ? data.providerSession.value
+          : this.providerSession,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayerSessionMappingData(')
+          ..write('providerName: $providerName, ')
+          ..write('anilistId: $anilistId, ')
+          ..write('providerSession: $providerSession, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(providerName, anilistId, providerSession, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlayerSessionMappingData &&
+          other.providerName == this.providerName &&
+          other.anilistId == this.anilistId &&
+          other.providerSession == this.providerSession &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PlayerSessionMappingsCompanion
+    extends UpdateCompanion<PlayerSessionMappingData> {
+  final Value<String> providerName;
+  final Value<int> anilistId;
+  final Value<String> providerSession;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const PlayerSessionMappingsCompanion({
+    this.providerName = const Value.absent(),
+    this.anilistId = const Value.absent(),
+    this.providerSession = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PlayerSessionMappingsCompanion.insert({
+    required String providerName,
+    required int anilistId,
+    required String providerSession,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : providerName = Value(providerName),
+        anilistId = Value(anilistId),
+        providerSession = Value(providerSession),
+        updatedAt = Value(updatedAt);
+  static Insertable<PlayerSessionMappingData> custom({
+    Expression<String>? providerName,
+    Expression<int>? anilistId,
+    Expression<String>? providerSession,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (providerName != null) 'provider_name': providerName,
+      if (anilistId != null) 'anilist_id': anilistId,
+      if (providerSession != null) 'provider_session': providerSession,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PlayerSessionMappingsCompanion copyWith(
+      {Value<String>? providerName,
+      Value<int>? anilistId,
+      Value<String>? providerSession,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return PlayerSessionMappingsCompanion(
+      providerName: providerName ?? this.providerName,
+      anilistId: anilistId ?? this.anilistId,
+      providerSession: providerSession ?? this.providerSession,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (providerName.present) {
+      map['provider_name'] = Variable<String>(providerName.value);
+    }
+    if (anilistId.present) {
+      map['anilist_id'] = Variable<int>(anilistId.value);
+    }
+    if (providerSession.present) {
+      map['provider_session'] = Variable<String>(providerSession.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlayerSessionMappingsCompanion(')
+          ..write('providerName: $providerName, ')
+          ..write('anilistId: $anilistId, ')
+          ..write('providerSession: $providerSession, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2720,9 +3013,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CachedAnimesTable cachedAnimes = $CachedAnimesTable(this);
   late final $TvdbMappingsTable tvdbMappings = $TvdbMappingsTable(this);
   late final $NewEpisodesTable newEpisodes = $NewEpisodesTable(this);
+  late final $PlayerSessionMappingsTable playerSessionMappings =
+      $PlayerSessionMappingsTable(this);
   late final HistoryDao historyDao = HistoryDao(this as AppDatabase);
   late final EntriesDao entriesDao = EntriesDao(this as AppDatabase);
   late final AnimeDao animeDao = AnimeDao(this as AppDatabase);
+  late final PlayerDao playerDao = PlayerDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2733,7 +3029,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         watchlistSyncQueue,
         cachedAnimes,
         tvdbMappings,
-        newEpisodes
+        newEpisodes,
+        playerSessionMappings
       ];
 }
 
@@ -4075,6 +4372,174 @@ typedef $$NewEpisodesTableProcessedTableManager = ProcessedTableManager<
     ),
     NewEpisodeTableData,
     PrefetchHooks Function()>;
+typedef $$PlayerSessionMappingsTableCreateCompanionBuilder
+    = PlayerSessionMappingsCompanion Function({
+  required String providerName,
+  required int anilistId,
+  required String providerSession,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$PlayerSessionMappingsTableUpdateCompanionBuilder
+    = PlayerSessionMappingsCompanion Function({
+  Value<String> providerName,
+  Value<int> anilistId,
+  Value<String> providerSession,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$PlayerSessionMappingsTableFilterComposer
+    extends Composer<_$AppDatabase, $PlayerSessionMappingsTable> {
+  $$PlayerSessionMappingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get providerName => $composableBuilder(
+      column: $table.providerName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get anilistId => $composableBuilder(
+      column: $table.anilistId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get providerSession => $composableBuilder(
+      column: $table.providerSession,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$PlayerSessionMappingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PlayerSessionMappingsTable> {
+  $$PlayerSessionMappingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get providerName => $composableBuilder(
+      column: $table.providerName,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get anilistId => $composableBuilder(
+      column: $table.anilistId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get providerSession => $composableBuilder(
+      column: $table.providerSession,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$PlayerSessionMappingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PlayerSessionMappingsTable> {
+  $$PlayerSessionMappingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get providerName => $composableBuilder(
+      column: $table.providerName, builder: (column) => column);
+
+  GeneratedColumn<int> get anilistId =>
+      $composableBuilder(column: $table.anilistId, builder: (column) => column);
+
+  GeneratedColumn<String> get providerSession => $composableBuilder(
+      column: $table.providerSession, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PlayerSessionMappingsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $PlayerSessionMappingsTable,
+    PlayerSessionMappingData,
+    $$PlayerSessionMappingsTableFilterComposer,
+    $$PlayerSessionMappingsTableOrderingComposer,
+    $$PlayerSessionMappingsTableAnnotationComposer,
+    $$PlayerSessionMappingsTableCreateCompanionBuilder,
+    $$PlayerSessionMappingsTableUpdateCompanionBuilder,
+    (
+      PlayerSessionMappingData,
+      BaseReferences<_$AppDatabase, $PlayerSessionMappingsTable,
+          PlayerSessionMappingData>
+    ),
+    PlayerSessionMappingData,
+    PrefetchHooks Function()> {
+  $$PlayerSessionMappingsTableTableManager(
+      _$AppDatabase db, $PlayerSessionMappingsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PlayerSessionMappingsTableFilterComposer(
+                  $db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PlayerSessionMappingsTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PlayerSessionMappingsTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> providerName = const Value.absent(),
+            Value<int> anilistId = const Value.absent(),
+            Value<String> providerSession = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlayerSessionMappingsCompanion(
+            providerName: providerName,
+            anilistId: anilistId,
+            providerSession: providerSession,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String providerName,
+            required int anilistId,
+            required String providerSession,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PlayerSessionMappingsCompanion.insert(
+            providerName: providerName,
+            anilistId: anilistId,
+            providerSession: providerSession,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$PlayerSessionMappingsTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $PlayerSessionMappingsTable,
+        PlayerSessionMappingData,
+        $$PlayerSessionMappingsTableFilterComposer,
+        $$PlayerSessionMappingsTableOrderingComposer,
+        $$PlayerSessionMappingsTableAnnotationComposer,
+        $$PlayerSessionMappingsTableCreateCompanionBuilder,
+        $$PlayerSessionMappingsTableUpdateCompanionBuilder,
+        (
+          PlayerSessionMappingData,
+          BaseReferences<_$AppDatabase, $PlayerSessionMappingsTable,
+              PlayerSessionMappingData>
+        ),
+        PlayerSessionMappingData,
+        PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4091,4 +4556,6 @@ class $AppDatabaseManager {
       $$TvdbMappingsTableTableManager(_db, _db.tvdbMappings);
   $$NewEpisodesTableTableManager get newEpisodes =>
       $$NewEpisodesTableTableManager(_db, _db.newEpisodes);
+  $$PlayerSessionMappingsTableTableManager get playerSessionMappings =>
+      $$PlayerSessionMappingsTableTableManager(_db, _db.playerSessionMappings);
 }
