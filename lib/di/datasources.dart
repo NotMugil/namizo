@@ -5,6 +5,9 @@ import 'package:namizo/data/anime/anilist.dart';
 import 'package:namizo/data/anime/tvdb.dart';
 import 'package:namizo/data/anime/mapping.dart';
 import 'package:namizo/data/anime/local.dart';
+import 'package:namizo/data/auth/tokens.dart';
+import 'package:namizo/data/list/anilist.dart';
+import 'package:namizo/data/list/local.dart';
 import 'package:namizo/providers/services.dart';
 import 'network.dart';
 
@@ -37,6 +40,18 @@ final animeMappingDataSourceProvider = Provider<AnimeMappingDataSource>((ref) {
 
 final animeLocalDataSourceProvider = Provider<AnimeLocalDataSource>((ref) {
   return AnimeLocalDataSource(ref.watch(animeDaoProvider));
+});
+
+final tokenStorageProvider = Provider<TokenStorage>((ref) {
+  return TokenStorage();
+});
+
+final listAniListDataSourceProvider = Provider<ListAniListDataSource>((ref) {
+  return ListAniListDataSource(ref.watch(aniListDioProvider));
+});
+
+final listLocalDataSourceProvider = Provider<ListLocalDataSource>((ref) {
+  return ListLocalDataSource(ref.watch(entriesDaoProvider));
 });
 
 

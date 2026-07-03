@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:namizo/core/config.dart';
+import 'package:namizo/data/auth/tokens.dart';
 import 'package:namizo/core/constants.dart';
 import 'package:namizo/models/media/search_result.dart';
 
@@ -380,9 +381,10 @@ mutation DeleteMediaListEntry($id: Int) {
     await prefs.setString(anilistSessionCookieKey, cookieHeader.trim());
   }
 
+  final TokenStorage _tokenStorage = TokenStorage();
+
   Future<void> saveAccessToken(String accessToken) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(anilistAccessTokenKey, accessToken.trim());
+    await _tokenStorage.saveToken(accessToken);
   }
 
   Future<String?> getSessionCookie() async {
@@ -393,10 +395,7 @@ mutation DeleteMediaListEntry($id: Int) {
   }
 
   Future<String?> getAccessToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.getString(anilistAccessTokenKey);
-    if (value == null || value.trim().isEmpty) return null;
-    return value.trim();
+    return await _tokenStorage.getToken();
   }
 
   Future<Map<String, dynamic>?> getViewerProfile() async {
@@ -1863,7 +1862,7 @@ mutation DeleteMediaListEntry($id: Int) {
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(anilistSessionCookieKey);
-    await prefs.remove(anilistAccessTokenKey);
+    await _tokenStorage.deleteToken();
   }
 
   static const String _mediaDetailsQuery = r'''

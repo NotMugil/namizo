@@ -1318,6 +1318,309 @@ class WatchlistItemsCompanion extends UpdateCompanion<WatchlistItemTableData> {
   }
 }
 
+class $WatchlistSyncQueueTable extends WatchlistSyncQueue
+    with TableInfo<$WatchlistSyncQueueTable, WatchlistSyncQueueData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WatchlistSyncQueueTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _mediaIdMeta =
+      const VerificationMeta('mediaId');
+  @override
+  late final GeneratedColumn<int> mediaId = GeneratedColumn<int>(
+      'media_id', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+      'status', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _progressMeta =
+      const VerificationMeta('progress');
+  @override
+  late final GeneratedColumn<int> progress = GeneratedColumn<int>(
+      'progress', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _scoreMeta = const VerificationMeta('score');
+  @override
+  late final GeneratedColumn<double> score = GeneratedColumn<double>(
+      'score', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _pendingSyncMeta =
+      const VerificationMeta('pendingSync');
+  @override
+  late final GeneratedColumn<bool> pendingSync = GeneratedColumn<bool>(
+      'pending_sync', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("pending_sync" IN (0, 1))'),
+      defaultValue: const Constant(true));
+  @override
+  List<GeneratedColumn> get $columns =>
+      [mediaId, status, progress, score, pendingSync];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'watchlist_sync_queue';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<WatchlistSyncQueueData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('media_id')) {
+      context.handle(_mediaIdMeta,
+          mediaId.isAcceptableOrUnknown(data['media_id']!, _mediaIdMeta));
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta,
+          status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('progress')) {
+      context.handle(_progressMeta,
+          progress.isAcceptableOrUnknown(data['progress']!, _progressMeta));
+    } else if (isInserting) {
+      context.missing(_progressMeta);
+    }
+    if (data.containsKey('score')) {
+      context.handle(
+          _scoreMeta, score.isAcceptableOrUnknown(data['score']!, _scoreMeta));
+    }
+    if (data.containsKey('pending_sync')) {
+      context.handle(
+          _pendingSyncMeta,
+          pendingSync.isAcceptableOrUnknown(
+              data['pending_sync']!, _pendingSyncMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {mediaId};
+  @override
+  WatchlistSyncQueueData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WatchlistSyncQueueData(
+      mediaId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}media_id'])!,
+      status: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      progress: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}progress'])!,
+      score: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}score']),
+      pendingSync: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}pending_sync'])!,
+    );
+  }
+
+  @override
+  $WatchlistSyncQueueTable createAlias(String alias) {
+    return $WatchlistSyncQueueTable(attachedDatabase, alias);
+  }
+}
+
+class WatchlistSyncQueueData extends DataClass
+    implements Insertable<WatchlistSyncQueueData> {
+  final int mediaId;
+  final String status;
+  final int progress;
+  final double? score;
+  final bool pendingSync;
+  const WatchlistSyncQueueData(
+      {required this.mediaId,
+      required this.status,
+      required this.progress,
+      this.score,
+      required this.pendingSync});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['media_id'] = Variable<int>(mediaId);
+    map['status'] = Variable<String>(status);
+    map['progress'] = Variable<int>(progress);
+    if (!nullToAbsent || score != null) {
+      map['score'] = Variable<double>(score);
+    }
+    map['pending_sync'] = Variable<bool>(pendingSync);
+    return map;
+  }
+
+  WatchlistSyncQueueCompanion toCompanion(bool nullToAbsent) {
+    return WatchlistSyncQueueCompanion(
+      mediaId: Value(mediaId),
+      status: Value(status),
+      progress: Value(progress),
+      score:
+          score == null && nullToAbsent ? const Value.absent() : Value(score),
+      pendingSync: Value(pendingSync),
+    );
+  }
+
+  factory WatchlistSyncQueueData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WatchlistSyncQueueData(
+      mediaId: serializer.fromJson<int>(json['mediaId']),
+      status: serializer.fromJson<String>(json['status']),
+      progress: serializer.fromJson<int>(json['progress']),
+      score: serializer.fromJson<double?>(json['score']),
+      pendingSync: serializer.fromJson<bool>(json['pendingSync']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'mediaId': serializer.toJson<int>(mediaId),
+      'status': serializer.toJson<String>(status),
+      'progress': serializer.toJson<int>(progress),
+      'score': serializer.toJson<double?>(score),
+      'pendingSync': serializer.toJson<bool>(pendingSync),
+    };
+  }
+
+  WatchlistSyncQueueData copyWith(
+          {int? mediaId,
+          String? status,
+          int? progress,
+          Value<double?> score = const Value.absent(),
+          bool? pendingSync}) =>
+      WatchlistSyncQueueData(
+        mediaId: mediaId ?? this.mediaId,
+        status: status ?? this.status,
+        progress: progress ?? this.progress,
+        score: score.present ? score.value : this.score,
+        pendingSync: pendingSync ?? this.pendingSync,
+      );
+  WatchlistSyncQueueData copyWithCompanion(WatchlistSyncQueueCompanion data) {
+    return WatchlistSyncQueueData(
+      mediaId: data.mediaId.present ? data.mediaId.value : this.mediaId,
+      status: data.status.present ? data.status.value : this.status,
+      progress: data.progress.present ? data.progress.value : this.progress,
+      score: data.score.present ? data.score.value : this.score,
+      pendingSync:
+          data.pendingSync.present ? data.pendingSync.value : this.pendingSync,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WatchlistSyncQueueData(')
+          ..write('mediaId: $mediaId, ')
+          ..write('status: $status, ')
+          ..write('progress: $progress, ')
+          ..write('score: $score, ')
+          ..write('pendingSync: $pendingSync')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(mediaId, status, progress, score, pendingSync);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WatchlistSyncQueueData &&
+          other.mediaId == this.mediaId &&
+          other.status == this.status &&
+          other.progress == this.progress &&
+          other.score == this.score &&
+          other.pendingSync == this.pendingSync);
+}
+
+class WatchlistSyncQueueCompanion
+    extends UpdateCompanion<WatchlistSyncQueueData> {
+  final Value<int> mediaId;
+  final Value<String> status;
+  final Value<int> progress;
+  final Value<double?> score;
+  final Value<bool> pendingSync;
+  const WatchlistSyncQueueCompanion({
+    this.mediaId = const Value.absent(),
+    this.status = const Value.absent(),
+    this.progress = const Value.absent(),
+    this.score = const Value.absent(),
+    this.pendingSync = const Value.absent(),
+  });
+  WatchlistSyncQueueCompanion.insert({
+    this.mediaId = const Value.absent(),
+    required String status,
+    required int progress,
+    this.score = const Value.absent(),
+    this.pendingSync = const Value.absent(),
+  })  : status = Value(status),
+        progress = Value(progress);
+  static Insertable<WatchlistSyncQueueData> custom({
+    Expression<int>? mediaId,
+    Expression<String>? status,
+    Expression<int>? progress,
+    Expression<double>? score,
+    Expression<bool>? pendingSync,
+  }) {
+    return RawValuesInsertable({
+      if (mediaId != null) 'media_id': mediaId,
+      if (status != null) 'status': status,
+      if (progress != null) 'progress': progress,
+      if (score != null) 'score': score,
+      if (pendingSync != null) 'pending_sync': pendingSync,
+    });
+  }
+
+  WatchlistSyncQueueCompanion copyWith(
+      {Value<int>? mediaId,
+      Value<String>? status,
+      Value<int>? progress,
+      Value<double?>? score,
+      Value<bool>? pendingSync}) {
+    return WatchlistSyncQueueCompanion(
+      mediaId: mediaId ?? this.mediaId,
+      status: status ?? this.status,
+      progress: progress ?? this.progress,
+      score: score ?? this.score,
+      pendingSync: pendingSync ?? this.pendingSync,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (mediaId.present) {
+      map['media_id'] = Variable<int>(mediaId.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (progress.present) {
+      map['progress'] = Variable<int>(progress.value);
+    }
+    if (score.present) {
+      map['score'] = Variable<double>(score.value);
+    }
+    if (pendingSync.present) {
+      map['pending_sync'] = Variable<bool>(pendingSync.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WatchlistSyncQueueCompanion(')
+          ..write('mediaId: $mediaId, ')
+          ..write('status: $status, ')
+          ..write('progress: $progress, ')
+          ..write('score: $score, ')
+          ..write('pendingSync: $pendingSync')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $CachedAnimesTable extends CachedAnimes
     with TableInfo<$CachedAnimesTable, CachedAnimeTableData> {
   @override
@@ -2412,6 +2715,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $WatchHistoriesTable watchHistories = $WatchHistoriesTable(this);
   late final $WatchlistItemsTable watchlistItems = $WatchlistItemsTable(this);
+  late final $WatchlistSyncQueueTable watchlistSyncQueue =
+      $WatchlistSyncQueueTable(this);
   late final $CachedAnimesTable cachedAnimes = $CachedAnimesTable(this);
   late final $TvdbMappingsTable tvdbMappings = $TvdbMappingsTable(this);
   late final $NewEpisodesTable newEpisodes = $NewEpisodesTable(this);
@@ -2422,8 +2727,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [watchHistories, watchlistItems, cachedAnimes, tvdbMappings, newEpisodes];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        watchHistories,
+        watchlistItems,
+        watchlistSyncQueue,
+        cachedAnimes,
+        tvdbMappings,
+        newEpisodes
+      ];
 }
 
 typedef $$WatchHistoriesTableCreateCompanionBuilder = WatchHistoriesCompanion
@@ -3024,6 +3335,177 @@ typedef $$WatchlistItemsTableProcessedTableManager = ProcessedTableManager<
     ),
     WatchlistItemTableData,
     PrefetchHooks Function()>;
+typedef $$WatchlistSyncQueueTableCreateCompanionBuilder
+    = WatchlistSyncQueueCompanion Function({
+  Value<int> mediaId,
+  required String status,
+  required int progress,
+  Value<double?> score,
+  Value<bool> pendingSync,
+});
+typedef $$WatchlistSyncQueueTableUpdateCompanionBuilder
+    = WatchlistSyncQueueCompanion Function({
+  Value<int> mediaId,
+  Value<String> status,
+  Value<int> progress,
+  Value<double?> score,
+  Value<bool> pendingSync,
+});
+
+class $$WatchlistSyncQueueTableFilterComposer
+    extends Composer<_$AppDatabase, $WatchlistSyncQueueTable> {
+  $$WatchlistSyncQueueTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get mediaId => $composableBuilder(
+      column: $table.mediaId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get progress => $composableBuilder(
+      column: $table.progress, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get score => $composableBuilder(
+      column: $table.score, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get pendingSync => $composableBuilder(
+      column: $table.pendingSync, builder: (column) => ColumnFilters(column));
+}
+
+class $$WatchlistSyncQueueTableOrderingComposer
+    extends Composer<_$AppDatabase, $WatchlistSyncQueueTable> {
+  $$WatchlistSyncQueueTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get mediaId => $composableBuilder(
+      column: $table.mediaId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get progress => $composableBuilder(
+      column: $table.progress, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get score => $composableBuilder(
+      column: $table.score, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get pendingSync => $composableBuilder(
+      column: $table.pendingSync, builder: (column) => ColumnOrderings(column));
+}
+
+class $$WatchlistSyncQueueTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WatchlistSyncQueueTable> {
+  $$WatchlistSyncQueueTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get mediaId =>
+      $composableBuilder(column: $table.mediaId, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get progress =>
+      $composableBuilder(column: $table.progress, builder: (column) => column);
+
+  GeneratedColumn<double> get score =>
+      $composableBuilder(column: $table.score, builder: (column) => column);
+
+  GeneratedColumn<bool> get pendingSync => $composableBuilder(
+      column: $table.pendingSync, builder: (column) => column);
+}
+
+class $$WatchlistSyncQueueTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $WatchlistSyncQueueTable,
+    WatchlistSyncQueueData,
+    $$WatchlistSyncQueueTableFilterComposer,
+    $$WatchlistSyncQueueTableOrderingComposer,
+    $$WatchlistSyncQueueTableAnnotationComposer,
+    $$WatchlistSyncQueueTableCreateCompanionBuilder,
+    $$WatchlistSyncQueueTableUpdateCompanionBuilder,
+    (
+      WatchlistSyncQueueData,
+      BaseReferences<_$AppDatabase, $WatchlistSyncQueueTable,
+          WatchlistSyncQueueData>
+    ),
+    WatchlistSyncQueueData,
+    PrefetchHooks Function()> {
+  $$WatchlistSyncQueueTableTableManager(
+      _$AppDatabase db, $WatchlistSyncQueueTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WatchlistSyncQueueTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WatchlistSyncQueueTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WatchlistSyncQueueTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> mediaId = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<int> progress = const Value.absent(),
+            Value<double?> score = const Value.absent(),
+            Value<bool> pendingSync = const Value.absent(),
+          }) =>
+              WatchlistSyncQueueCompanion(
+            mediaId: mediaId,
+            status: status,
+            progress: progress,
+            score: score,
+            pendingSync: pendingSync,
+          ),
+          createCompanionCallback: ({
+            Value<int> mediaId = const Value.absent(),
+            required String status,
+            required int progress,
+            Value<double?> score = const Value.absent(),
+            Value<bool> pendingSync = const Value.absent(),
+          }) =>
+              WatchlistSyncQueueCompanion.insert(
+            mediaId: mediaId,
+            status: status,
+            progress: progress,
+            score: score,
+            pendingSync: pendingSync,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$WatchlistSyncQueueTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $WatchlistSyncQueueTable,
+    WatchlistSyncQueueData,
+    $$WatchlistSyncQueueTableFilterComposer,
+    $$WatchlistSyncQueueTableOrderingComposer,
+    $$WatchlistSyncQueueTableAnnotationComposer,
+    $$WatchlistSyncQueueTableCreateCompanionBuilder,
+    $$WatchlistSyncQueueTableUpdateCompanionBuilder,
+    (
+      WatchlistSyncQueueData,
+      BaseReferences<_$AppDatabase, $WatchlistSyncQueueTable,
+          WatchlistSyncQueueData>
+    ),
+    WatchlistSyncQueueData,
+    PrefetchHooks Function()>;
 typedef $$CachedAnimesTableCreateCompanionBuilder = CachedAnimesCompanion
     Function({
   Value<int> anilistId,
@@ -3601,6 +4083,8 @@ class $AppDatabaseManager {
       $$WatchHistoriesTableTableManager(_db, _db.watchHistories);
   $$WatchlistItemsTableTableManager get watchlistItems =>
       $$WatchlistItemsTableTableManager(_db, _db.watchlistItems);
+  $$WatchlistSyncQueueTableTableManager get watchlistSyncQueue =>
+      $$WatchlistSyncQueueTableTableManager(_db, _db.watchlistSyncQueue);
   $$CachedAnimesTableTableManager get cachedAnimes =>
       $$CachedAnimesTableTableManager(_db, _db.cachedAnimes);
   $$TvdbMappingsTableTableManager get tvdbMappings =>

@@ -6,4 +6,6 @@ part of 'entries.dart';
 mixin _$EntriesDaoMixin on DatabaseAccessor<AppDatabase> {
   $WatchlistItemsTable get watchlistItems => attachedDatabase.watchlistItems;
   $NewEpisodesTable get newEpisodes => attachedDatabase.newEpisodes;
+  $WatchlistSyncQueueTable get watchlistSyncQueue =>
+      attachedDatabase.watchlistSyncQueue;
 }

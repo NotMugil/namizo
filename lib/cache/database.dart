@@ -19,6 +19,7 @@ part 'database.g.dart';
   tables: [
     WatchHistories,
     WatchlistItems,
+    WatchlistSyncQueue,
     CachedAnimes,
     TvdbMappings,
     NewEpisodes,
@@ -33,7 +34,17 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // Phase 6: add offline sync queue table
+        await m.createTable(watchlistSyncQueue);
+      }
+    },
+  );
 }
 
 LazyDatabase _openConnection() {

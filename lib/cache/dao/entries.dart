@@ -5,7 +5,7 @@ import '../tables/new_episodes.dart';
 
 part 'entries.g.dart';
 
-@DriftAccessor(tables: [WatchlistItems, NewEpisodes])
+@DriftAccessor(tables: [WatchlistItems, NewEpisodes, WatchlistSyncQueue])
 class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
   EntriesDao(AppDatabase db) : super(db);
 
@@ -54,5 +54,20 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
 
   Future<void> clearAllNewEpisodes() {
     return delete(newEpisodes).go();
+  }
+
+  // Watchlist Sync Queue
+  Future<List<WatchlistSyncQueueData>> getPendingSync() {
+    return (select(watchlistSyncQueue)
+          ..where((t) => t.pendingSync.equals(true)))
+        .get();
+  }
+
+  Future<void> savePendingSync(WatchlistSyncQueueCompanion companion) {
+    return into(watchlistSyncQueue).insertOnConflictUpdate(companion);
+  }
+
+  Future<void> removePendingSync(int mediaId) {
+    return (delete(watchlistSyncQueue)..where((t) => t.mediaId.equals(mediaId))).go();
   }
 }

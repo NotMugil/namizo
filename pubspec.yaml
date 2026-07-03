@@ -24,6 +24,7 @@ dependencies:
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   shared_preferences: ^2.3.3
+  flutter_secure_storage: ^9.0.0
 
   # Video Player
   youtube_player_flutter: ^10.0.1
