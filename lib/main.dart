@@ -19,6 +19,8 @@ import 'package:namizo/theme/font_family.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/ui/common/cloudflare_bypass_widget.dart';
 import 'package:namizo/ui/design_system/update_dialog.dart';
+import 'package:namizo/di/database.dart';
+import 'package:namizo/di/services.dart';
 import 'package:namizo/cache/database.dart';
 
 void main() async {

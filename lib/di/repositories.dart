@@ -7,8 +7,6 @@ import 'package:namizo/domain/anime/repository.dart';
 import 'package:namizo/data/anime/repository.dart';
 import 'package:namizo/domain/player/repository.dart';
 import 'package:namizo/data/player/repository.dart';
-import 'package:namizo/domain/auth/repository.dart';
-import 'package:namizo/data/auth/repository.dart';
 import 'package:namizo/domain/list/repository.dart';
 import 'package:namizo/data/list/repository.dart';
 import 'datasources.dart';
@@ -42,9 +40,6 @@ final playerRepositoryProvider = Provider<PlayerRepository>((ref) {
   ]);
 });
 
-final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepositoryImpl(ref.watch(tokenStorageProvider));
-});
 
 final listSyncRepositoryProvider = Provider<ListSyncRepository>((ref) {
   return ListSyncRepositoryImpl(

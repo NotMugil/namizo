@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/providers/services.dart';
+import 'package:namizo/di/database.dart';
 import 'package:namizo/utils/status.dart';
 import 'package:namizo/models/user/watchlist_item.dart';
 import '../services/watchlist.dart';

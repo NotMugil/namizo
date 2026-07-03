@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:namizo/core/config.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/services/anilist.dart';
-import 'package:namizo/di/repositories.dart';
+import 'package:namizo/di/auth.dart';
 
 class AniListLoginScreen extends ConsumerStatefulWidget {
   const AniListLoginScreen({super.key});

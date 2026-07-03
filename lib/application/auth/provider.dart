@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/domain/auth/session.dart';
-import 'package:namizo/di/repositories.dart';
+import 'package:namizo/di/auth.dart';
 
 /// StreamProvider that watches the authentication session from secure storage.
 final authSessionProvider = StreamProvider<AuthSession?>((ref) {
