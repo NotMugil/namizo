@@ -1823,7 +1823,9 @@ class AnimeTvdbDataSource {
     if (cached != null) return cached;
 
     try {
-      if (seasonNumber != 1) {
+      final mapping = await getMappingForMalId(showId);
+      final targetTvdbSeason = mapping?.tvdbSeason ?? 1;
+      if (seasonNumber != 1 && seasonNumber != targetTvdbSeason) {
         const empty = SeasonData(episodes: []);
         await _cache.set(cacheKey, empty.toJson(), ttl: longCache);
         return empty;
