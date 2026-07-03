@@ -570,7 +570,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
                               episode.overview?.isNotEmpty == true) ...[
                             const SizedBox(height: 4),
                             Text(
-                              episode.overview!,
+                              formatDescription(episode.overview, defaultValue: ''),
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: NamizoTheme.textTertiary,

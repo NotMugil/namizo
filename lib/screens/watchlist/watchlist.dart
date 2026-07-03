@@ -82,7 +82,7 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(_statusLabel(statuses[index])),
+                    label: Text(statusLabel(statuses[index])),
                     selected: isSelected,
                     onSelected: (_) {
                       if (!isSelected) {
@@ -299,22 +299,5 @@ class _WatchlistScreenState extends ConsumerState<WatchlistScreen> {
       },
     );
   }
-
-  String _statusLabel(String status) {
-    switch (status) {
-      case 'PLANNING':
-        return 'Planned';
-      case 'PAUSED':
-        return 'Paused';
-      case 'DROPPED':
-        return 'Dropped';
-      case 'COMPLETED':
-        return 'Completed';
-      case 'WATCHING':
-      default:
-        return 'Watching';
-    }
-  }
-
 
 }

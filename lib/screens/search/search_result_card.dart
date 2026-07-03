@@ -6,6 +6,8 @@ import 'package:namizo/theme/theme.dart';
 import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/providers/services.dart';
 
+import 'package:namizo/utils/utils.dart';
+
 class SearchResultCard extends ConsumerWidget {
   final SearchResult media;
 
@@ -16,7 +18,7 @@ class SearchResultCard extends ConsumerWidget {
     final tvdbService = ref.watch(tvdbMetadataServiceProvider);
     final posterUrl = tvdbService.getPosterUrl(media.posterPath);
     final title = media.title ?? media.name ?? 'Unknown';
-    final year = _getYear();
+    final year = formatYearOrNA(media.releaseDate ?? media.firstAirDate);
     final rating = media.voteAverage;
 
     return InkWell(
@@ -154,11 +156,4 @@ class SearchResultCard extends ConsumerWidget {
     );
   }
 
-  String _getYear() {
-    final date = media.releaseDate ?? media.firstAirDate;
-    if (date != null && date.isNotEmpty && date.length >= 4) {
-      return date.substring(0, 4);
-    }
-    return 'N/A';
-  }
 }

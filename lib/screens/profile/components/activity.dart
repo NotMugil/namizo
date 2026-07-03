@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/widgets/toast.dart';
-import 'package:namizo/utils/status.dart';
-import 'package:namizo/utils/time.dart';
+import 'package:namizo/utils/utils.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// A single activity entry shown in the profile Recent Activity list.
@@ -52,9 +51,9 @@ class _ActivityCardState extends ConsumerState<ActivityCard> {
         widget.avatarUrl;
 
     final statusRaw = (activity['status'] ?? '').toString();
-    final statusNormalized = _statusFromActivity(statusRaw);
+    final statusNormalized = statusFromActivity(statusRaw);
     final progress = (activity['progress'] ?? '').toString().trim();
-    final actionText = _activityActionText(statusNormalized, progress);
+    final actionText = activityActionText(statusNormalized, progress);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
@@ -322,31 +321,4 @@ class _ActivityCardState extends ConsumerState<ActivityCard> {
     }
   }
 
-  String _statusFromActivity(String raw) {
-    final s = raw.toLowerCase();
-    if (s.contains('dropped')) return 'DROPPED';
-    if (s.contains('complete')) return 'COMPLETED';
-    if (s.contains('paused')) return 'PAUSED';
-    if (s.contains('repeat')) return 'REPEATING';
-    if (s.contains('plan')) return 'PLANNING';
-    return 'CURRENT';
-  }
-
-  String _activityActionText(String status, String progress) {
-    switch (status) {
-      case 'PLANNING':
-        return 'Plans to watch';
-      case 'COMPLETED':
-        return 'Completed';
-      case 'DROPPED':
-        return 'Dropped';
-      case 'PAUSED':
-        return 'Paused';
-      case 'REPEATING':
-        return 'Rewatching';
-      case 'CURRENT':
-      default:
-        return progress.isNotEmpty ? 'Watching $progress' : 'Watching';
-    }
-  }
 }

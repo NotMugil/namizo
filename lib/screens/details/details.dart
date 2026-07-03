@@ -74,71 +74,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     super.dispose();
   }
 
-  String? _normalizeYoutubeUrl(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
-    final value = raw.trim();
-    final youtubeIdPattern = RegExp(r'^[a-zA-Z0-9_-]{11}$');
-    if (youtubeIdPattern.hasMatch(value)) {
-      return 'https://www.youtube.com/watch?v=$value';
-    }
 
-    final match = RegExp(
-      r'(https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[a-zA-Z0-9_-]{11})',
-      caseSensitive: false,
-    ).firstMatch(value);
-    return match?.group(1);
-  }
-
-  String? _extractTrailerKey(dynamic videosData) {
-    if (videosData == null) return null;
-    final results = videosData['results'] as List<dynamic>?;
-    if (results == null || results.isEmpty) return null;
-
-    for (final video in results) {
-      if (video['site'] == 'YouTube' && video['type'] == 'Trailer') {
-        final trailerUrl = _normalizeYoutubeUrl(video['key']?.toString());
-        if (trailerUrl != null) return trailerUrl;
-      }
-    }
-
-    for (final video in results) {
-      if (video['site'] == 'YouTube') {
-        final trailerUrl = _normalizeYoutubeUrl(video['key']?.toString());
-        if (trailerUrl != null) return trailerUrl;
-      }
-    }
-
-    return null;
-  }
-
-  String? _extractTrailerUrl(Map<String, dynamic> detailsData) {
-    final fromVideos = _extractTrailerKey(detailsData['videos']);
-    if (fromVideos != null) return fromVideos;
-
-    final directCandidates = <dynamic>[
-      detailsData['trailer_url'],
-      detailsData['yt'],
-      detailsData['trailer'],
-      detailsData['youtube'],
-    ];
-    for (final candidate in directCandidates) {
-      final trailerUrl = _normalizeYoutubeUrl(candidate?.toString());
-      if (trailerUrl != null) return trailerUrl;
-    }
-
-    return null;
-  }
-
-  String? _resolveImageUrl(String? imagePath) {
-    if (imagePath == null || imagePath.isEmpty) return null;
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
-      return imagePath;
-    }
-    if (imagePath.startsWith('/')) {
-      return 'https://kuroiru.co$imagePath';
-    }
-    return imagePath;
-  }
 
   Future<void> _fetchMediaDetails() async {
     setState(() {
@@ -184,12 +120,12 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       ]);
 
       final preferredBackdrop =
-          _resolveImageUrl(artwork[0]) ??
-          _resolveImageUrl(artwork[1]) ??
-          _resolveImageUrl(artwork[2]);
-      final preferredPoster = _resolveImageUrl(artwork[2]);
+          resolveImageUrl(artwork[0]) ??
+          resolveImageUrl(artwork[1]) ??
+          resolveImageUrl(artwork[2]);
+      final preferredPoster = resolveImageUrl(artwork[2]);
 
-      final trailerUrl = _extractTrailerUrl(detailsWithVideos);
+      final trailerUrl = extractTrailerUrl(detailsWithVideos);
       final genres = (detailsWithVideos['genres'] as List<dynamic>? ?? [])
           .map((genre) => (genre as Map<String, dynamic>)['name'] as String?)
           .whereType<String>()
@@ -225,6 +161,19 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 60),
         child: TrailerOverlay(youtubeUrl: _trailerUrl!),
       ),
+    );
+  }
+
+  void _handleTrailerTap(BuildContext context) {
+    if (_trailerUrl != null) {
+      _showTrailerPlayer(context);
+      return;
+    }
+    AppToast.show(
+      context: context,
+      message: 'Trailer unavailable for this anime',
+      icon: PhosphorIconsRegular.warning,
+      accent: const Color(0xFFF59E0B),
     );
   }
 
@@ -309,9 +258,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
               clipBehavior: Clip.none,
               children: [
                 // Radial gradient bloom
-                // Dominant color "leaks" from the hero image like light
-                // emitting from the artwork. Fades to transparent by ~150px
-                // below the image bottom. Very low opacity, heavily blurred.
                 Positioned(
                   top: 0,
                   left: 0,
@@ -372,63 +318,66 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                               ),
                             ),
                           ),
+                          // Back button — top left
                           Positioned(
                             left: 14,
-                            right: 14,
                             top: MediaQuery.paddingOf(context).top + 4,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                GlassIconButton(
-                                  icon: const PhosphorIcon(
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () => context.pop(),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.35),
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  child: const PhosphorIcon(
                                     PhosphorIconsRegular.caretLeft,
                                     color: NamizoTheme.textPrimary,
                                     size: 20,
                                   ),
-                                  onTap: () => context.pop(),
                                 ),
-                                Row(
+                              ),
+                            ),
+                          ),
+                          // Trailer pill — centered on banner
+                          Center(
+                            child: GestureDetector(
+                              onTap: () => _handleTrailerTap(context),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: const Color(0x33FFFFFF),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    GlassIconButton(
-                                      icon: const PhosphorIcon(
-                                        PhosphorIconsRegular.video,
-                                        color: NamizoTheme.textPrimary,
-                                        size: 19,
-                                      ),
-                                      onTap: () {
-                                        if (_trailerUrl != null) {
-                                          _showTrailerPlayer(context);
-                                          return;
-                                        }
-                                        AppToast.show(
-                                          context: context,
-                                          message:
-                                              'Trailer unavailable for this anime',
-                                          icon: PhosphorIconsRegular.warning,
-                                          accent: const Color(0xFFF59E0B),
-                                        );
-                                      },
+                                    Icon(
+                                      Icons.play_arrow_rounded,
+                                      color: Colors.white,
+                                      size: 16,
                                     ),
-                                    const SizedBox(width: 10),
-                                    GlassIconButton(
-                                      icon: const PhosphorIcon(
-                                        PhosphorIconsRegular.shareNetwork,
-                                        color: NamizoTheme.textPrimary,
-                                        size: 19,
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Trailer',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
                                       ),
-                                      onTap: () async {
-                                        final shareUrl =
-                                            'https://myanimelist.net/anime/${media.id}';
-                                        // ignore: deprecated_member_use
-                                        await Share.share(
-                                          shareUrl,
-                                          subject: mediaName,
-                                        );
-                                      },
                                     ),
                                   ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                           Positioned(
@@ -476,7 +425,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                   ),
                             ),
                             const SizedBox(height: 10),
-                            // Genre subtext — wraps to next line on overflow
                             Text(
                               _buildGenreMeta(year),
                               style: const TextStyle(
@@ -486,68 +434,119 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                 height: 1.5,
                               ),
                             ),
+                            const SizedBox(height: 14),
+                            _buildAboutSection(
+                              formatDescription(media.overview),
+                            ),
                             const SizedBox(height: 18),
+                            SizedBox(
+                              width: double.infinity,
+                              child: _playAllButton(
+                                onTap: () {
+                                  context.push(
+                                    '/player/${media.id}?season=1&episode=1',
+                                  );
+                                },
+                              ),
+                            ),
+
+                            const SizedBox(height: 12),
                             Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
                               children: [
-                                Expanded(
-                                  child: _playAllButton(
-                                    onTap: () {
-                                      context.push(
-                                        '/player/${media.id}?season=1&episode=1',
-                                      );
-                                    },
-                                  ),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _plainIconButton(
+                                      icon: const Icon(
+                                        Icons.favorite_border,
+                                        color: NamizoTheme.textPrimary,
+                                        size: 24,
+                                      ),
+                                      onTap: () {
+                                        AppToast.show(
+                                          context: context,
+                                          message: 'Favorites coming soon',
+                                          icon: PhosphorIconsRegular.heart,
+                                          accent: const Color(0xFF3B82F6),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 4),
+                                    const Text(
+                                      'Favorite',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: NamizoTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 12),
-                                _plainIconButton(
-                                  icon: const Icon(
-                                    Icons.favorite_border,
-                                    color: NamizoTheme.textPrimary,
-                                    size: 24,
-                                  ),
-                                  onTap: () {
-                                    AppToast.show(
-                                      context: context,
-                                      message: 'Favorites coming soon',
-                                      icon: PhosphorIconsRegular.heart,
-                                      accent: const Color(0xFF3B82F6),
-                                    );
-                                  },
+
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _plainIconButton(
+                                      icon: Icon(
+                                        isInWatchlist
+                                            ? Icons.bookmark
+                                            : Icons.bookmark_border,
+                                        color: isInWatchlist
+                                            ? visibleHeartColor
+                                            : NamizoTheme.textPrimary,
+                                        size: 24,
+                                      ),
+                                      iconColor: isInWatchlist
+                                          ? visibleHeartColor
+                                          : NamizoTheme.textPrimary,
+                                      onTap: () =>
+                                          _toggleWatchlist(media, isInWatchlist),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      isInWatchlist ? 'Saved' : 'Save',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isInWatchlist
+                                            ? visibleHeartColor
+                                            : NamizoTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                // Filled heart = in watchlist, outline = not
-                                _plainIconButton(
-                                  icon: Icon(
-                                    isInWatchlist
-                                        ? Icons.bookmark
-                                        : Icons.bookmark_border,
-                                    color: isInWatchlist
-                                        ? visibleHeartColor
-                                        : NamizoTheme.textPrimary,
-                                    size: 24,
-                                  ),
-                                  iconColor: isInWatchlist
-                                      ? visibleHeartColor
-                                      : NamizoTheme.textPrimary,
-                                  onTap: () =>
-                                      _toggleWatchlist(media, isInWatchlist),
+
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _plainIconButton(
+                                      icon: const PhosphorIcon(
+                                        PhosphorIconsRegular.shareNetwork,
+                                        color: NamizoTheme.textPrimary,
+                                        size: 24,
+                                      ),
+                                      onTap: () async {
+                                        final shareUrl =
+                                            'https://myanimelist.net/anime/${media.id}';
+                                        // ignore: deprecated_member_use
+                                        await Share.share(
+                                          shareUrl,
+                                          subject: mediaName,
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 4),
+                                    const Text(
+                                      'Share',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: NamizoTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 14),
-                            Text(
-                              'About',
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(
-                                    color: NamizoTheme.textPrimary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 8),
-                            _buildAboutSection(
-                              media.overview?.isNotEmpty == true
-                                  ? media.overview!
-                                  : 'No description available for this title yet.',
-                            ),
+
                             const SizedBox(height: 26),
                             _buildTVControls(context, media, colors),
                           ],
@@ -563,8 +562,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       ),
     );
   }
-
-
 
   Widget _glassTag(String label) {
     return ClipRRect(
@@ -596,8 +593,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     if (topGenres.isEmpty) return year;
     return '${topGenres.join(' | ')} | $year';
   }
-
-
 
   Widget _plainIconButton({
     required Widget icon,
@@ -751,7 +746,7 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       ref.invalidate(isInWatchlistProvider(media.id));
       if (!mounted) return;
       _showToast(
-        message: 'Moved to ${_statusLabel(status)}',
+        message: 'Moved to ${statusLabel(status)}',
         icon: PhosphorIconsFill.checkCircle,
         accent: const Color(0xFF22C55E),
       );
@@ -912,18 +907,6 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
     );
   }
 
-  String _statusLabel(String status) {
-    switch (status) {
-      case 'DROPPED':
-        return 'Dropped';
-      case 'PAUSED':
-        return 'Paused';
-      case 'COMPLETED':
-        return 'Completed';
-      default:
-        return status;
-    }
-  }
 
   Widget _buildTVControls(
     BuildContext context,
@@ -1007,39 +990,55 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
           });
         }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              aboutText,
-              style: style,
-              maxLines: _aboutExpanded ? null : 4,
-              overflow: _aboutExpanded
-                  ? TextOverflow.visible
-                  : TextOverflow.ellipsis,
-            ),
-            if (_aboutOverflow) ...[
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: () {
-                  setState(() => _aboutExpanded = !_aboutExpanded);
-                },
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 24),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  _aboutExpanded ? 'Read less' : 'Read more',
-                  style: const TextStyle(
-                    color: NamizoTheme.primary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+        final collapsed = hasOverflow && !_aboutExpanded;
+
+        Widget textBlock = AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: Text(
+            aboutText,
+            style: style,
+            maxLines: _aboutExpanded ? null : 4,
+            overflow: _aboutExpanded ? TextOverflow.visible : TextOverflow.clip,
+          ),
+        );
+
+        if (collapsed) {
+          textBlock = ShaderMask(
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.6, 1],
+              colors: [Colors.black, Colors.transparent],
+            ).createShader(rect),
+            blendMode: BlendMode.dstIn,
+            child: textBlock,
+          );
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: hasOverflow
+              ? () => setState(() => _aboutExpanded = !_aboutExpanded)
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              textBlock,
+              if (hasOverflow)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Icon(
+                      _aboutExpanded
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      color: NamizoTheme.textTertiary,
+                    ),
                   ),
                 ),
-              ),
             ],
-          ],
+          ),
         );
       },
     );

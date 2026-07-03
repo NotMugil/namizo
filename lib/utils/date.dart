@@ -75,3 +75,11 @@ String formatScheduleDate(DateTime date) {
   ];
   return '${days[date.weekday - 1]}, ${months[date.month - 1]} ${date.day}';
 }
+
+/// Formats a release date string to a year, returning 'N/A' if null/empty.
+String formatYearOrNA(String? dateStr) {
+  if (dateStr == null || dateStr.isEmpty) return 'N/A';
+  final year = dateStr.split('-').first.trim();
+  return year.isEmpty ? 'N/A' : year;
+}
+
