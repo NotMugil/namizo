@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import 'package:namizo/utils/utils.dart';
+
 /// Anime statistics grid (count, episodes, minutes, mean score).
 class StatsSection extends StatelessWidget {
   final Map<String, dynamic> viewer;
@@ -17,22 +19,22 @@ class StatsSection extends StatelessWidget {
       _StatItem(
         icon: PhosphorIconsFill.televisionSimple,
         label: 'Anime',
-        value: _display(animeStats?['count']),
+        value: formatDisplay(animeStats?['count']),
       ),
       _StatItem(
         icon: PhosphorIconsFill.playCircle,
         label: 'Episodes',
-        value: _display(animeStats?['episodesWatched']),
+        value: formatDisplay(animeStats?['episodesWatched']),
       ),
       _StatItem(
         icon: PhosphorIconsFill.clock,
         label: 'Minutes',
-        value: _display(animeStats?['minutesWatched']),
+        value: formatDisplay(animeStats?['minutesWatched']),
       ),
       _StatItem(
         icon: PhosphorIconsFill.star,
         label: 'Mean Score',
-        value: _display(animeStats?['meanScore']),
+        value: formatDisplay(animeStats?['meanScore']),
       ),
     ];
 
@@ -86,8 +88,6 @@ class StatsSection extends StatelessWidget {
       },
     );
   }
-
-  String _display(dynamic value) => value?.toString() ?? '-';
 }
 
 class _StatItem {

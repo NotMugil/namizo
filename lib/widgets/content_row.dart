@@ -32,7 +32,7 @@ class ContentRow extends StatelessWidget {
                     title,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 20,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -75,7 +75,7 @@ class ContentRow extends StatelessWidget {
 
                 return RepaintBoundary(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: _AnimatedPosterCard(
                       posterPath: posterPath,
                       tmdbId: tmdbId,

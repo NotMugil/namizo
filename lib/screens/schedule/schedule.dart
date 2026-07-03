@@ -10,6 +10,8 @@ import 'package:namizo/theme/theme.dart';
 import 'package:namizo/screens/schedule/components/components.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import 'package:namizo/utils/utils.dart';
+
 class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -225,13 +227,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     return merged;
   }
 
-  bool _hasJapaneseTitle(String title) {
-    return RegExp(r'[\u3040-\u30FF\u3400-\u9FFF]').hasMatch(title);
-  }
-
   AiringEntry _preferEnglishTitle(AiringEntry current, AiringEntry next) {
-    final currentHasJapanese = _hasJapaneseTitle(current.showName);
-    final nextHasJapanese = _hasJapaneseTitle(next.showName);
+    final currentHasJapanese = hasJapaneseText(current.showName);
+    final nextHasJapanese = hasJapaneseText(next.showName);
 
     if (currentHasJapanese && !nextHasJapanese) {
       return next;

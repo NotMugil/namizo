@@ -264,23 +264,23 @@ class _RelatedMediaSectionState extends State<RelatedMediaSection> {
     required String? tvdbBannerUrl,
   }) {
     final resolvedBanner =
-        _resolveImageUrl(tvdbBannerUrl) ??
-        _resolveImageUrl(item.backdropPath) ??
-        _resolveImageUrl(item.posterPath) ??
+        resolveImageUrl(tvdbBannerUrl) ??
+        resolveImageUrl(item.backdropPath) ??
+        resolveImageUrl(item.posterPath) ??
         '';
     final resolvedPoster =
-        _resolveImageUrl(item.posterPath) ??
-        _resolveImageUrl(item.backdropPath) ??
-        _resolveImageUrl(tvdbBannerUrl) ??
+        resolveImageUrl(item.posterPath) ??
+        resolveImageUrl(item.backdropPath) ??
+        resolveImageUrl(tvdbBannerUrl) ??
         '';
     final hasMalRoute = item.id > 0;
-    final typeLabel = _relatedTypeLabel(item.mediaType);
+    final typeLabel = relatedTypeLabel(item.mediaType);
     final scoreText = item.voteAverage != null
         ? item.voteAverage!.toStringAsFixed(1)
         : '--';
     final formattedYear = formatYear(item.firstAirDate ?? item.releaseDate);
     final yearText = formattedYear.isNotEmpty ? formattedYear : '--';
-    final typeIcon = _relatedTypeIcon(item.mediaType);
+    final typeIcon = relatedTypeIcon(item.mediaType);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -319,7 +319,7 @@ class _RelatedMediaSectionState extends State<RelatedMediaSection> {
               borderRadius: BorderRadius.circular(10),
               onTap: hasMalRoute
                   ? () => context.push(
-                      '/media/${item.id}?type=${_detailType(item.mediaType)}',
+                      '/media/${item.id}?type=${normalizeMediaType(item.mediaType)}',
                     )
                   : null,
               child: Padding(
@@ -393,50 +393,6 @@ class _RelatedMediaSectionState extends State<RelatedMediaSection> {
     );
   }
 
-  String? _resolveImageUrl(String? imagePath) {
-    if (imagePath == null || imagePath.isEmpty) return null;
-    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
-      return imagePath;
-    }
-    if (imagePath.startsWith('/')) {
-      return 'https://kuroiru.co$imagePath';
-    }
-    return imagePath;
-  }
-
-  String _relatedTypeLabel(String? sourceType) {
-    switch ((sourceType ?? '').toLowerCase()) {
-      case 'movie':
-        return 'Movie';
-      case 'ova':
-        return 'OVA';
-      case 'ona':
-        return 'ONA';
-      case 'special':
-        return 'Special';
-      default:
-        return 'Show';
-    }
-  }
-
-  PhosphorIconData _relatedTypeIcon(String? sourceType) {
-    switch ((sourceType ?? '').toLowerCase()) {
-      case 'movie':
-        return PhosphorIconsRegular.filmSlate;
-      case 'ova':
-      case 'ona':
-      case 'special':
-        return PhosphorIconsRegular.videoCamera;
-      default:
-        return PhosphorIconsRegular.television;
-    }
-  }
-
-
-
-  String _detailType(String mediaType) {
-    return mediaType.toLowerCase() == 'movie' ? 'movie' : 'tv';
-  }
 }
 
 class _RelatedMetaChip extends StatelessWidget {

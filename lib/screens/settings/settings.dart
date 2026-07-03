@@ -13,6 +13,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:namizo/utils/utils.dart';
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -660,7 +662,7 @@ class SettingsScreen extends ConsumerWidget {
                               child: ListTile(
                                 dense: true,
                                 title: Text(
-                                  _homeFeedLabel(key),
+                                  homeFeedLabel(key),
                                   style: const TextStyle(color: Colors.white),
                                 ),
                                 trailing: const Icon(
@@ -693,32 +695,6 @@ class SettingsScreen extends ConsumerWidget {
         .toList(growable: false);
   }
 
-  String _homeFeedLabel(String key) {
-    switch (key) {
-      case 'yourList':
-        return 'Your List';
-      case 'planning':
-        return 'Planning to Watch';
-      case 'continueWatching':
-        return 'Continue Watching';
-      case 'popular':
-        return 'All Time Popular';
-      case 'trending':
-        return 'Trending Now';
-      case 'topRated':
-        return 'Top Rated Anime';
-      case 'romance':
-        return 'Romance';
-      case 'action':
-        return 'Action';
-      case 'adventure':
-        return 'Adventure';
-      case 'fantasy':
-        return 'Fantasy';
-      default:
-        return key;
-    }
-  }
 
   Future<String> _getAppVersionLabel() async {
     try {

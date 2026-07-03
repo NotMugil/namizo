@@ -8,6 +8,8 @@ import 'package:namizo/screens/search/search_result_card.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import 'package:namizo/utils/utils.dart';
+
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.initialQuery, this.initialFeedKey});
 
@@ -97,19 +99,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           scrollDirection: Axis.horizontal,
                           children: [
                             _filterChip(
-                              label: _typeFilterLabel(_typeFilter),
+                              label: typeFilterLabel(_typeFilter),
                               isActive: _typeFilter != 'all',
                               onTap: () => _showTypeFilterSheet(context),
                             ),
                             const SizedBox(width: 8),
                             _filterChip(
-                              label: _scoreFilterLabel(_minScoreFilter),
+                              label: scoreFilterLabel(_minScoreFilter),
                               isActive: _minScoreFilter != null,
                               onTap: () => _showScoreFilterSheet(context),
                             ),
                             const SizedBox(width: 8),
                             _filterChip(
-                              label: _yearFilterLabel(_minYearFilter),
+                              label: yearFilterLabel(_minYearFilter),
                               isActive: _minYearFilter != null,
                               onTap: () => _showYearFilterSheet(context),
                             ),
@@ -324,7 +326,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  _sortLabel(sortBy),
+                  sortLabel(sortBy),
                   style: const TextStyle(
                     color: NamizoTheme.textPrimary,
                     fontSize: 12,
@@ -597,47 +599,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  String _sortLabel(String sortBy) {
-    switch (sortBy) {
-      case 'relevance':
-        return 'Relevance';
-      case 'popularity':
-        return 'Popular';
-      case 'rating':
-        return 'Rating';
-      case 'year':
-        return 'Newest';
-      case 'title':
-        return 'A-Z';
-      default:
-        return 'Sort';
-    }
-  }
 
-  String _typeFilterLabel(String value) {
-    switch (value) {
-      case 'tv':
-        return 'TV';
-      case 'movie':
-        return 'Movie';
-      case 'ova':
-        return 'OVA';
-      case 'ona':
-        return 'ONA';
-      default:
-        return 'Type';
-    }
-  }
-
-  String _scoreFilterLabel(double? value) {
-    if (value == null) return 'Score';
-    return 'Score ${value.toStringAsFixed(1)}+';
-  }
-
-  String _yearFilterLabel(int? value) {
-    if (value == null) return 'Year';
-    return '$value+';
-  }
 
   void _setSort(String value) {
     ref.read(searchSortProvider.notifier).state = value;
