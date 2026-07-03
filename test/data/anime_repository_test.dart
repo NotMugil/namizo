@@ -105,6 +105,7 @@ void main() {
         title: 'Cached Title',
         genres: const ['Action'],
         adult: false,
+        tvdbSeason: 1,
         numberOfSeasons: 1,
         seasons: const [],
       );
