@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/core/cache.dart';
 import 'package:namizo/application/services/sync.dart';
-import 'package:namizo/services/history.dart';
 import 'package:namizo/di/repositories.dart';
 import 'package:namizo/di/datasources.dart';
 import 'package:namizo/di/database.dart';
@@ -10,11 +9,6 @@ import 'package:namizo/di/database.dart';
 final cacheServiceProvider = Provider((ref) {
   final cache = CacheService();
   return cache;
-});
-
-/// Watch history service provider.
-final watchHistoryServiceProvider = Provider((ref) {
-  return WatchHistoryService(ref.watch(historyDaoProvider));
 });
 
 /// Synchronization service provider.
