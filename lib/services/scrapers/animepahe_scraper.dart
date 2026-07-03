@@ -105,12 +105,19 @@ class AnimepaheScraperService {
             final zipData = jsonDecode(zipReq.body);
             final episodesMap = zipData['episodes'] as Map<String, dynamic>?;
             if (episodesMap != null) {
+              // When anilistId is provided it refers to this specific season's
+              // AniList entry, so AniZip's seasonNumber will be 1 for all
+              // episodes. Match by episodeNumber only.
+              final bool useSeasonFilter = anilistId == null;
               for (var ep in episodesMap.values) {
                 if (ep is Map) {
-                  final s = ep['seasonNumber'];
-                  final e = ep['episodeNumber'];
-                  if (s == season && e == episode) {
-                    absoluteEpisodeNumber = ep['absoluteEpisodeNumber'] as int?;
+                  final rawS = ep['seasonNumber'];
+                  final rawE = ep['episodeNumber'];
+                  final epSeason = rawS is num ? rawS.toInt() : null;
+                  final epNum   = rawE is num ? rawE.toInt() : null;
+                  final seasonMatches = useSeasonFilter ? epSeason == season : true;
+                  if (seasonMatches && epNum == episode) {
+                    absoluteEpisodeNumber = (ep['absoluteEpisodeNumber'] as num?)?.toInt();
                     _log('Resolved absolute episode number $absoluteEpisodeNumber via AniZip.');
                     break;
                   }
@@ -206,7 +213,15 @@ class AnimepaheScraperService {
       _log('Fetching episode list for session $animeSession');
       String? episodeSession;
       
-      Future<String?> findEpisodeInSession(String session) async {
+      // Robustly convert whatever Animepahe sends (int, double, string) to int
+      int? _parseEpNum(dynamic raw) {
+        if (raw == null) return null;
+        if (raw is num) return raw.toInt();
+        return int.tryParse(raw.toString().split('.').first);
+      }
+
+      Future<String?> findEpisodeInSession(String session, {int? targetEpisode}) async {
+        final target = targetEpisode ?? episode;
         int page = 1;
         while (page <= 10) {
           final releaseUrl = 'https://animepahe.pw/api?m=release&id=$session&sort=episode_asc&page=$page';
@@ -219,8 +234,8 @@ class AnimepaheScraperService {
             if (releaseData == null || releaseData.isEmpty) return null;
             
             for (var ep in releaseData) {
-              final epNum = ep['episode'];
-              if (epNum == episode || epNum == absoluteEpisodeNumber || epNum == '$episode' || epNum == '$absoluteEpisodeNumber') {
+              final epNum = _parseEpNum(ep['episode']);
+              if (epNum == target) {
                 return ep['session'] as String;
               }
             }
@@ -233,23 +248,35 @@ class AnimepaheScraperService {
         return null;
       }
 
+      // Primary lookup: if MAL-Sync gave us a session, search within it using
+      // the episode number directly (each season's Animepahe entry numbers
+      // episodes from 1). Only use absoluteEpisodeNumber as a secondary attempt
+      // if the primary ep number lookup misses.
       if (animeSession != null) {
-         episodeSession = await findEpisodeInSession(animeSession);
+        episodeSession = await findEpisodeInSession(animeSession, targetEpisode: episode);
+        if (episodeSession == null && absoluteEpisodeNumber != null && absoluteEpisodeNumber != episode) {
+          _log('Episode $episode not found; retrying with absoluteEpisodeNumber $absoluteEpisodeNumber');
+          episodeSession = await findEpisodeInSession(animeSession, targetEpisode: absoluteEpisodeNumber);
+        }
       }
       
-      // AGGRESSIVE FALLBACK: IF EPISODE NOT IN PRIMARY SESSION
-      if (episodeSession == null) {
-        onStatusUpdate?.call('Episode not found in primary session. Hunting across all seasons...');
+      // FALLBACK: Only hunt across other sessions when the session was NOT
+      // resolved via MAL-Sync (i.e., malId was unknown — text search path).
+      // If malId was known, trust the MAL-Sync session; don't risk landing on
+      // the wrong season's ep 1.
+      final sessionWasFromMalSync = idMal != null;
+      if (episodeSession == null && !sessionWasFromMalSync) {
+        onStatusUpdate?.call('Episode not found in primary session. Hunting across related seasons...');
         
         final cleanTitle = title.replaceAll(RegExp(r'[^a-zA-Z0-9\s]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-        _log('Episode not found in $animeSession. Hunting across all related seasons using cleaned title: "$cleanTitle"');
+        _log('Hunting across all related seasons using cleaned title: "$cleanTitle"');
         
         final searchUrl = 'https://animepahe.pw/api?m=search&q=${Uri.encodeComponent(cleanTitle)}';
-        final searchBody = await _bypassService.fetchViaWebView(searchUrl);
+        final huntBody = await _bypassService.fetchViaWebView(searchUrl);
         
-        if (searchBody != null) {
+        if (huntBody != null) {
           try {
-            final searchJson = jsonDecode(searchBody);
+            final searchJson = jsonDecode(huntBody);
             final data = searchJson['data'] as List?;
             if (data != null && data.isNotEmpty) {
               final firstWord = title.split(' ').firstWhere((w) => w.length > 2, orElse: () => title).toLowerCase();
@@ -264,7 +291,7 @@ class AnimepaheScraperService {
                 
                 onStatusUpdate?.call('Hunting in related season ${i+1}...');
                 _log('Checking candidate session $candidateSession (${relevantCandidates[i]['title']})');
-                final foundEpSession = await findEpisodeInSession(candidateSession);
+                final foundEpSession = await findEpisodeInSession(candidateSession, targetEpisode: absoluteEpisodeNumber ?? episode);
                 if (foundEpSession != null) {
                   animeSession = candidateSession;
                   episodeSession = foundEpSession;
@@ -274,7 +301,7 @@ class AnimepaheScraperService {
               }
             }
           } catch(e) {
-            _log('Aggressive hunt search parse failed: $e');
+            _log('Hunt search parse failed: $e');
           }
         }
       }
