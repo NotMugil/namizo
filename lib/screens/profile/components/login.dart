@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:namizo/core/config.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/services/anilist.dart';
+import 'package:namizo/di/repositories.dart';
 
-class AniListLoginScreen extends StatefulWidget {
+class AniListLoginScreen extends ConsumerStatefulWidget {
   const AniListLoginScreen({super.key});
 
   @override
-  State<AniListLoginScreen> createState() => _AniListLoginScreenState();
+  ConsumerState<AniListLoginScreen> createState() => _AniListLoginScreenState();
 }
 
-class _AniListLoginScreenState extends State<AniListLoginScreen> {
+class _AniListLoginScreenState extends ConsumerState<AniListLoginScreen> {
   final AniListService _aniListService = AniListService();
   final CookieManager _cookieManager = CookieManager.instance();
   bool _isPreparingLogin = true;
@@ -79,6 +81,11 @@ class _AniListLoginScreenState extends State<AniListLoginScreen> {
 
     setState(() => _isSaving = true);
 
+    // Persist via secure storage through AuthRepository
+    final authRepository = ref.read(authRepositoryProvider);
+    await authRepository.login(accessToken);
+
+    // Also keep legacy AniListService in sync so getViewerProfile() works
     await _aniListService.saveAccessToken(accessToken);
     final viewer = await _aniListService.getViewerProfile();
 

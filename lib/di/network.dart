@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:namizo/core/config.dart';
 import 'package:namizo/core/constants.dart';
+import 'package:namizo/core/network/interceptors/auth.dart';
+import 'repositories.dart';
 import 'dart:async';
 
 class RateLimitInterceptor extends Interceptor {
@@ -78,5 +80,6 @@ final aniListDioProvider = Provider<Dio>((ref) {
     ),
   );
   dio.interceptors.add(RateLimitInterceptor(dio: dio));
+  dio.interceptors.add(AuthInterceptor(ref.watch(authRepositoryProvider)));
   return dio;
 });

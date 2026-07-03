@@ -16,3 +16,14 @@ class WatchlistItems extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+class WatchlistSyncQueue extends Table {
+  IntColumn get mediaId => integer()();
+  TextColumn get status => text()();
+  IntColumn get progress => integer()();
+  RealColumn get score => real().nullable()();
+  BoolColumn get pendingSync => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {mediaId};
+}

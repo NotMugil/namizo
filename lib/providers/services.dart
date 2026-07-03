@@ -9,6 +9,9 @@ import 'package:namizo/cache/database.dart';
 import 'package:namizo/cache/dao/anime.dart';
 import 'package:namizo/cache/dao/entries.dart';
 import 'package:namizo/cache/dao/history.dart';
+import 'package:namizo/application/services/sync.dart';
+import 'package:namizo/di/repositories.dart';
+import 'package:namizo/di/datasources.dart';
 
 // Database & DAO Providers
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -86,5 +89,15 @@ final streamingServiceProvider = Provider((ref) {
 
 final watchHistoryServiceProvider = Provider((ref) {
   return WatchHistoryService(ref.watch(historyDaoProvider));
+});
+
+final syncServiceProvider = Provider<SyncService>((ref) {
+  final service = SyncService(
+    ref.watch(listSyncRepositoryProvider),
+    ref.watch(listAniListDataSourceProvider),
+  );
+  // Warm up sync listener
+  service.drainQueue();
+  return service;
 });
 

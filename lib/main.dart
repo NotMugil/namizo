@@ -74,6 +74,7 @@ class _NamizoAppState extends ConsumerState<NamizoApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkForUpdate();
       ref.read(cloudflareBypassProvider).init();
+      ref.read(syncServiceProvider);
     });
   }
 
