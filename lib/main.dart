@@ -11,14 +11,14 @@ import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
 import 'package:namizo/providers/update.dart';
 import 'package:namizo/providers/watchlist.dart';
-import 'package:namizo/routes.dart';
+import 'package:namizo/app/router/router.dart';
 import 'package:namizo/services/cloudflare_bypass_service.dart';
 import 'package:namizo/services/episodes.dart';
 import 'package:namizo/services/watchlist.dart';
 import 'package:namizo/theme/font_family.dart';
 import 'package:namizo/theme/theme.dart';
-import 'package:namizo/widgets/cloudflare_bypass_widget.dart';
-import 'package:namizo/widgets/update_dialog.dart';
+import 'package:namizo/ui/common/cloudflare_bypass_widget.dart';
+import 'package:namizo/ui/design_system/update_dialog.dart';
 import 'package:namizo/cache/database.dart';
 
 void main() async {
@@ -97,12 +97,14 @@ class _NamizoAppState extends ConsumerState<NamizoApp> {
     final themeMode = ref.watch(themeModeProvider);
     final darkTheme = NamizoTheme.darkTheme(fontFamily: AppFontFamily.geist);
 
+    final router = ref.watch(routerProvider);
+
     return MaterialApp.router(
       title: 'Namizo',
       theme: darkTheme,
       darkTheme: darkTheme,
       themeMode: themeMode,
-      routerConfig: appRouter,
+      routerConfig: router,
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
         return Stack(
