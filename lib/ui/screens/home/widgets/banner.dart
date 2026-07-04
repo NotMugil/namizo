@@ -19,13 +19,13 @@ import 'package:namizo/utils/utils.dart';
 class HeroBannerCarousel extends ConsumerStatefulWidget {
   final List<dynamic> items;
   final Map<int, String?> logos;
-  final Map<int, String?> posters;
+  final Map<int, String?> banners;
 
   const HeroBannerCarousel({
     super.key,
     required this.items,
     required this.logos,
-    required this.posters,
+    required this.banners,
   });
 
   @override
@@ -122,12 +122,12 @@ class _HeroBannerCarouselState extends ConsumerState<HeroBannerCarousel> {
           final int? mediaId = (content['id'] as num?)?.toInt();
 
           final String? tvdbUrl =
-              mediaId != null ? widget.posters[mediaId] : null;
+              mediaId != null ? widget.banners[mediaId] : null;
 
           final String? backdropUrl =
               (tvdbUrl?.trim().isNotEmpty == true)
                   ? tvdbUrl
-                  : null;
+                  : content['poster_path']?.toString();
 
           final title =
               content['title'] ?? content['name'] ?? 'Featured';
@@ -158,15 +158,22 @@ class _HeroBannerCarouselState extends ConsumerState<HeroBannerCarousel> {
 
           return Stack(
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  image: backdropUrl != null
-                      ? DecorationImage(
-                          image: CachedNetworkImageProvider(backdropUrl),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
-                  color: const Color(0xFF2F2F2F),
+              // Background: crossfade from AniList cover → TVDB banner
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 600),
+                child: Container(
+                  key: ValueKey(backdropUrl),
+                  width: double.infinity,
+                  height: double.infinity,
+                  decoration: BoxDecoration(
+                    image: backdropUrl != null
+                        ? DecorationImage(
+                            image: CachedNetworkImageProvider(backdropUrl),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
+                    color: const Color(0xFF2F2F2F),
+                  ),
                 ),
               ),
               Container(
@@ -195,21 +202,25 @@ class _HeroBannerCarouselState extends ConsumerState<HeroBannerCarousel> {
                                 ? widget.logos[mediaId]
                                 : null;
 
-                        if (logoUrl?.isNotEmpty == true) {
-                          return CachedNetworkImage(
-                            imageUrl: logoUrl!,
-                            height: 72,
-                          );
-                        }
-
-                        return Text(
-                          title.toString(),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        // Crossfade from text title → clearLogo image
+                        return AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 500),
+                          child: logoUrl?.isNotEmpty == true
+                              ? CachedNetworkImage(
+                                  key: ValueKey(logoUrl),
+                                  imageUrl: logoUrl!,
+                                  height: 72,
+                                )
+                              : Text(
+                                  key: const ValueKey('title'),
+                                  title.toString(),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                         );
                       },
                     ),

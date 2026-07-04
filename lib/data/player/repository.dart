@@ -35,6 +35,7 @@ class PlayerRepositoryImpl implements PlayerRepository {
     required int season,
     required int episode,
     required String subDubPreference,
+    String preferredQuality = 'auto',
     int? anilistId,
     int? malId,
     void Function(String status)? onStatusUpdate,
@@ -55,6 +56,7 @@ class PlayerRepositoryImpl implements PlayerRepository {
         title: title,
         season: season,
         subDub: subDubPreference,
+        preferredQuality: preferredQuality,
         onStatusUpdate: onStatusUpdate,
       );
 

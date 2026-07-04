@@ -68,6 +68,40 @@ class FakeAnimeTvdbDataSource implements AnimeTvdbDataSource {
   }
 
   @override
+  Future<List<TvdbArtworkItem>> getAllArtworkForMalId(int malId) async {
+    return const [
+      TvdbArtworkItem(
+        url: 'https://tvdb.poster',
+        thumbnailUrl: 'https://tvdb.poster',
+        type: 'poster',
+        language: 'eng',
+        score: 100.0,
+      ),
+      TvdbArtworkItem(
+        url: 'https://tvdb.banner',
+        thumbnailUrl: 'https://tvdb.banner',
+        type: 'banner',
+        language: 'eng',
+        score: 95.0,
+      ),
+      TvdbArtworkItem(
+        url: 'https://tvdb.backdrop',
+        thumbnailUrl: 'https://tvdb.backdrop',
+        type: 'background',
+        language: 'eng',
+        score: 90.0,
+      ),
+      TvdbArtworkItem(
+        url: 'https://tvdb.logo',
+        thumbnailUrl: 'https://tvdb.logo',
+        type: 'clearlogo',
+        language: 'eng',
+        score: 85.0,
+      ),
+    ];
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

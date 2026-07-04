@@ -2,10 +2,11 @@ import 'package:drift/drift.dart';
 import '../database.dart';
 import '../tables/anime.dart';
 import '../tables/mappings.dart';
+import '../tables/user_artwork.dart';
 
 part 'anime.g.dart';
 
-@DriftAccessor(tables: [CachedAnimes, TvdbMappings])
+@DriftAccessor(tables: [CachedAnimes, TvdbMappings, UserArtworkOverrides])
 class AnimeDao extends DatabaseAccessor<AppDatabase> with _$AnimeDaoMixin {
   AnimeDao(AppDatabase db) : super(db);
 
@@ -22,8 +23,6 @@ class AnimeDao extends DatabaseAccessor<AppDatabase> with _$AnimeDaoMixin {
     return (delete(cachedAnimes)..where((t) => t.expiresAt.isSmallerThanValue(now))).go();
   }
 
-
-
   Future<void> clearAllAnime() {
     return delete(cachedAnimes).go();
   }
@@ -39,5 +38,18 @@ class AnimeDao extends DatabaseAccessor<AppDatabase> with _$AnimeDaoMixin {
 
   Future<void> clearAllMappings() {
     return delete(tvdbMappings).go();
+  }
+
+  // User Artwork Overrides
+  Future<UserArtworkOverrideData?> getUserArtworkOverride(int anilistId) {
+    return (select(userArtworkOverrides)..where((t) => t.anilistId.equals(anilistId))).getSingleOrNull();
+  }
+
+  Future<void> saveUserArtworkOverride(UserArtworkOverrideData data) {
+    return into(userArtworkOverrides).insertOnConflictUpdate(data);
+  }
+
+  Future<void> deleteUserArtworkOverride(int anilistId) {
+    return (delete(userArtworkOverrides)..where((t) => t.anilistId.equals(anilistId))).go();
   }
 }

@@ -63,26 +63,31 @@ class ContentRow extends StatelessWidget {
           const SizedBox(height: 12),
           SizedBox(
             height: 180,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: items.length,
-              cacheExtent: 500, // Pre-render items for smoother scrolling
-              itemBuilder: (context, index) {
-                final item = items[index];
-                final posterPath = item['poster_path'];
-                final tmdbId = item['id'];
+            child: Builder(
+              builder: (context) {
+                final displayedItems = items.take(20).toList();
+                return ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: displayedItems.length,
+                  cacheExtent: 500, // Pre-render items for smoother scrolling
+                  itemBuilder: (context, index) {
+                    final item = displayedItems[index];
+                    final posterPath = item['poster_path'];
+                    final tmdbId = item['id'];
 
-                return RepaintBoundary(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: _AnimatedPosterCard(
-                      posterPath: posterPath,
-                      tmdbId: tmdbId,
-                    ),
-                  ),
+                    return RepaintBoundary(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: _AnimatedPosterCard(
+                          posterPath: posterPath,
+                          tmdbId: tmdbId,
+                        ),
+                      ),
+                    );
+                  },
                 );
-              },
+              }
             ),
           ),
         ],

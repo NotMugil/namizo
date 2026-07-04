@@ -40,6 +40,7 @@ class AnimepaheStreamingProvider implements StreamingProvider {
     String title = '',
     int season = 1,
     String subDub = 'sub',
+    String preferredQuality = 'auto',
     void Function(String status)? onStatusUpdate,
   }) async {
     try {
@@ -107,12 +108,22 @@ class AnimepaheStreamingProvider implements StreamingProvider {
         return null;
       }
 
-      // Pick by sub/dub preference, fall back to first available
+      // Filter by sub/dub preference, fall back to first available
       final wantSub = subDub.toLowerCase() != 'dub';
-      final selected = embedLinks.firstWhere(
-        (l) => wantSub ? l.isSub : !l.isSub,
-        orElse: () => embedLinks.first,
-      );
+      final audioMatches = embedLinks.where((l) => wantSub ? l.isSub : !l.isSub).toList();
+      final candidates = audioMatches.isNotEmpty ? audioMatches : embedLinks;
+
+      // Filter by quality preference
+      final cleanQuality = preferredQuality.replaceAll(RegExp(r'\D'), '');
+      KwikEmbedLink selected;
+      if (cleanQuality.isNotEmpty && cleanQuality != 'auto') {
+        selected = candidates.firstWhere(
+          (l) => l.resolution == cleanQuality,
+          orElse: () => candidates.first,
+        );
+      } else {
+        selected = candidates.first;
+      }
 
       // ── 4. Extract m3u8 from kwik ─────────────────────────────────────────
       onStatusUpdate?.call('[$displayName] Extracting video stream...');

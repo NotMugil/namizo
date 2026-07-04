@@ -54,12 +54,10 @@ class AnimeRepositoryImpl implements AnimeRepository {
 
       if (tvdbId != null && tvdbId > 0 && malId != null) {
         try {
-          final results = await Future.wait([
-            _tvdb.getSeriesInfo(malId),
-            _tvdb.getArtworkForMalId(malId),
-          ]);
-          tvdbSeriesInfo = results[0] as legacy.SeriesInfo?;
-          tvdbArtwork = results[1];
+          tvdbSeriesInfo = await _tvdb.getSeriesInfo(malId);
+        } catch (_) {}
+        try {
+          tvdbArtwork = await _tvdb.getArtworkForMalId(malId);
         } catch (_) {}
       }
 
