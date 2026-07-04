@@ -3,7 +3,6 @@ import 'package:namizo/core/config.dart';
 import 'package:namizo/core/constants.dart';
 import 'package:namizo/core/defaults.dart';
 import 'package:namizo/models/media/season_info.dart';
-import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/models/tvdb/tvdb_models.dart';
 import 'package:namizo/core/cache.dart';
 import 'package:namizo/data/anime/anilist.dart';
@@ -25,6 +24,7 @@ class AnimeTvdbDataSource {
   final Dio _jikanDio;
   final Dio _tvdbDio;
   String? _token;
+  Future<bool>? _loginFuture;
   Map<int, String>? _artworkTypeById;
 
   AnimeTvdbDataSource(this._cache, this._aniList, this._animeDao)
@@ -49,7 +49,48 @@ class AnimeTvdbDataSource {
           receiveTimeout: const Duration(seconds: 4),
           headers: {'Accept-Language': 'eng'},
         ),
-      );
+      ) {
+    _tvdbDio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          if (options.path == '/login') {
+            return handler.next(options);
+          }
+          final ready = await _ensureToken();
+          if (ready && _token != null) {
+            options.headers['Authorization'] = 'Bearer $_token';
+          }
+          return handler.next(options);
+        },
+        onError: (e, handler) async {
+          if (e.response?.statusCode == 401 && e.requestOptions.path != '/login') {
+            print('[TVDB] Request failed with 401. Clearing token and retrying authentication...');
+            _token = null;
+            final ready = await _ensureToken();
+            if (ready && _token != null) {
+              final options = e.requestOptions;
+              options.headers['Authorization'] = 'Bearer $_token';
+              try {
+                final response = await _tvdbDio.fetch(options);
+                return handler.resolve(response);
+              } catch (retryError) {
+                if (retryError is DioException) {
+                  return handler.next(retryError);
+                }
+                return handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    error: retryError,
+                  ),
+                );
+              }
+            }
+          }
+          return handler.next(e);
+        },
+      ),
+    );
+  }
 
   bool get isEnabled => UserConfig.tvdbApiKey.trim().isNotEmpty;
 
@@ -67,6 +108,7 @@ class AnimeTvdbDataSource {
       if (resolved.tvdbId > 0) return resolved;
     }
 
+    // 1. Attempt resolving via myanimelist source
     try {
       final response = await _mappingDio.get<dynamic>(
         'https://arm.haglund.dev/api/v2/ids',
@@ -75,44 +117,99 @@ class AnimeTvdbDataSource {
           'id': malId,
         },
       );
-      
+
       final data = response.data;
       if (data is Map) {
         final tvdbId = (data['thetvdb'] as num?)?.toInt();
         if (tvdbId != null && tvdbId > 0) {
           final tvdbSeason = (data['thetvdb-season'] as num?)?.toInt() ?? 1;
-          final entry = TvdbMappingEntry(
+          final anilistId = (data['anilist'] as num?)?.toInt();
+          await _animeDao.saveTvdbMapping(TvdbMappingTableData(
+            malId: malId,
+            tvdbId: tvdbId,
+            tvdbSeason: tvdbSeason,
+            anilistId: anilistId,
+            updatedAt: DateTime.now(),
+          ));
+          return TvdbMappingEntry(
             malId: malId,
             tvdbId: tvdbId,
             tvdbSeason: tvdbSeason,
             start: 0,
             useMapping: true,
           );
-          await _animeDao.saveTvdbMapping(TvdbMappingTableData(
-            malId: malId,
-            tvdbId: tvdbId,
-            tvdbSeason: tvdbSeason,
-            updatedAt: DateTime.now(),
-          ));
-          return entry;
         }
       }
-
-      final parsed = await _resolveDynamicMappingForMalId(malId);
-      if (parsed != null && parsed.tvdbId > 0) {
-        await _animeDao.saveTvdbMapping(TvdbMappingTableData(
-          malId: malId,
-          tvdbId: parsed.tvdbId,
-          tvdbSeason: parsed.tvdbSeason,
-          updatedAt: DateTime.now(),
-        ));
-      }
-      return parsed;
-    } catch (_) {
-      return _resolveDynamicMappingForMalId(malId);
+    } catch (e, stack) {
+      print('[TVDB] Failed to resolve mapping via myanimelist source: $e\n$stack');
     }
+
+    // 2. Fallback resolving via anilist source in case malId is actually an anilistId
+    try {
+      final response = await _mappingDio.get<dynamic>(
+        'https://arm.haglund.dev/api/v2/ids',
+        queryParameters: {
+          'source': 'anilist',
+          'id': malId,
+        },
+      );
+
+      final data = response.data;
+      if (data is Map) {
+        final tvdbId = (data['thetvdb'] as num?)?.toInt();
+        if (tvdbId != null && tvdbId > 0) {
+          final tvdbSeason = (data['thetvdb-season'] as num?)?.toInt() ?? 1;
+          final realMalId = (data['myanimelist'] as num?)?.toInt() ?? malId;
+          await _animeDao.saveTvdbMapping(TvdbMappingTableData(
+            malId: realMalId,
+            tvdbId: tvdbId,
+            tvdbSeason: tvdbSeason,
+            anilistId: malId,
+            updatedAt: DateTime.now(),
+          ));
+          return TvdbMappingEntry(
+            malId: realMalId,
+            tvdbId: tvdbId,
+            tvdbSeason: tvdbSeason,
+            start: 0,
+            useMapping: true,
+          );
+        }
+      }
+    } catch (e, stack) {
+      print('[TVDB] Failed to resolve mapping via anilist source fallback: $e\n$stack');
+    }
+
+    // Only reach dynamic matching if arm.haglund.dev had no entry
+    final parsed = await _resolveDynamicMappingForMalId(malId);
+    if (parsed != null && parsed.tvdbId > 0) {
+      await _animeDao.saveTvdbMapping(TvdbMappingTableData(
+        malId: malId,
+        tvdbId: parsed.tvdbId,
+        tvdbSeason: parsed.tvdbSeason,
+        updatedAt: DateTime.now(),
+      ));
+    }
+    return parsed;
   }
 
+  String _cleanTitleToRoot(String title) {
+    final patterns = [
+      RegExp(r'\s+season\s+\d+', caseSensitive: false),
+      RegExp(r'\s+\d+(st|nd|rd|th)\s+season', caseSensitive: false),
+      RegExp(r'\s+part\s+(?:\d+|[ivx]+)', caseSensitive: false),
+      RegExp(r'\s+\d+$'),
+      RegExp(r'\s+ii+$', caseSensitive: false),
+      RegExp(r'\s+v$', caseSensitive: false),
+      RegExp(r'\s+:\s+.*$', caseSensitive: false),
+    ];
+
+    var cleaned = title;
+    for (final pattern in patterns) {
+      cleaned = cleaned.replaceAll(pattern, '');
+    }
+    return cleaned.trim();
+  }
 
   Future<TvdbMappingEntry?> _resolveDynamicMappingForMalId(int malId) async {
     if (!isEnabled) return null;
@@ -120,35 +217,71 @@ class AnimeTvdbDataSource {
     final profile = await _fetchMalLookupProfile(malId);
     if (profile == null || profile.titles.isEmpty) return null;
 
-    final allCandidates = <int, _TvdbSeriesCandidate>{};
-    for (final query in profile.titles.take(4)) {
-      final candidates = await _searchTvdbSeries(query);
-      for (final candidate in candidates) {
-        allCandidates[candidate.tvdbId] = candidate;
+    Future<_TvdbSeriesCandidate?> findBestCandidate(List<String> titles, {bool isRootFallback = false}) async {
+      final allCandidates = <int, _TvdbSeriesCandidate>{};
+      for (final query in titles.take(4)) {
+        final candidates = await _searchTvdbSeries(query);
+        for (final candidate in candidates) {
+          allCandidates[candidate.tvdbId] = candidate;
+        }
+      }
+
+      if (allCandidates.isEmpty) return null;
+
+      _TvdbSeriesCandidate? best;
+      var bestScore = double.negativeInfinity;
+
+      for (final candidate in allCandidates.values) {
+        final score = _scoreTvdbCandidate(candidate, profile);
+        if (score > bestScore) {
+          best = candidate;
+          bestScore = score;
+        }
+      }
+
+      if (best == null || best.tvdbId <= 0 || bestScore < 80) {
+        return null;
+      }
+
+      // Hard gate on year difference (difference must be <= 2 years)
+      // EXCEPT when we are doing the root fallback, because S1 might be much older than the sequel!
+      if (!isRootFallback && profile.year != null && best.year != null) {
+        if ((profile.year! - best.year!).abs() > 2) {
+          return null;
+        }
+      }
+
+      return best;
+    }
+
+    // 1. Try to find candidate with original titles
+    var best = await findBestCandidate(profile.titles.toList());
+
+    // 2. Fallback: Try with cleaned root titles if first attempt failed or was rejected (sequel fallback)
+    if (best == null) {
+      final uniqueRootTitles = <String>[];
+      for (final title in profile.titles) {
+        final cleaned = _cleanTitleToRoot(title);
+        if (cleaned.isNotEmpty && cleaned != title && !uniqueRootTitles.contains(cleaned)) {
+          uniqueRootTitles.add(cleaned);
+        }
+      }
+      if (uniqueRootTitles.isNotEmpty) {
+        if (_artworkDebug) {
+          print('[TVDB][DynamicMapping] sequel fallback for $malId. Cleaned root titles: $uniqueRootTitles');
+        }
+        best = await findBestCandidate(uniqueRootTitles, isRootFallback: true);
       }
     }
 
-    if (allCandidates.isEmpty) return null;
-
-    _TvdbSeriesCandidate? best;
-    var bestScore = double.negativeInfinity;
-
-    for (final candidate in allCandidates.values) {
-      final score = _scoreTvdbCandidate(candidate, profile);
-      if (score > bestScore) {
-        best = candidate;
-        bestScore = score;
-      }
-    }
-
-    if (best == null || best.tvdbId <= 0 || bestScore < 58) {
+    if (best == null) {
       return null;
     }
 
     if (_artworkDebug) {
       print(
         '[TVDB][DynamicMapping] MAL $malId -> TVDB ${best.tvdbId} '
-        'title="${best.name}" score=${bestScore.toStringAsFixed(2)}',
+        'title="${best.name}"',
       );
     }
 
@@ -357,7 +490,7 @@ class AnimeTvdbDataSource {
 
     final logo = _extractArtworkUrl(
       series,
-      typeHints: const ['clearlogo', 'logo', 'wordmark'],
+      typeHints: const ['clearlogo', 'clear_logo', 'clear logo', 'logo', 'wordmark'],
     );
 
     await _cache.set(cacheKey, {'logo': logo ?? ''}, ttl: longCache);
@@ -400,7 +533,7 @@ class AnimeTvdbDataSource {
       return null;
     }
 
-    final cacheKey = 'tvdb_artwork_mal_v3_$malId';
+    final cacheKey = 'tvdb_artwork_mal_v5_$malId';
     final cached = await _cache.getRaw(cacheKey);
     if (cached != null) {
       return TvdbArtworkMetadata.fromJson(cached.cast<String, dynamic>());
@@ -430,6 +563,80 @@ class AnimeTvdbDataSource {
     await _cache.set(cacheKey, artwork.toJson(), ttl: longCache);
 
     return artwork;
+  }
+
+  Future<List<TvdbArtworkItem>> getAllArtworkForMalId(int malId) async {
+    final mapping = await getMappingForMalId(malId);
+    if (mapping == null || mapping.tvdbId <= 0 || !isEnabled) {
+      return const [];
+    }
+
+    await _getArtworkTypeMap();
+
+    final series = await _fetchBestArtworkSeries(mapping.tvdbId);
+    if (series == null) return const [];
+
+    final seasonArtwork = await _fetchSeasonArtworkForMapping(mapping);
+    final seasonRecords = seasonArtwork != null ? _extractArtworkRecords({
+      'artworks': [
+        if (seasonArtwork.logoUrl != null) {'image': seasonArtwork.logoUrl, 'type': 'clearlogo'},
+        if (seasonArtwork.posterUrl != null) {'image': seasonArtwork.posterUrl, 'type': 'poster'},
+        if (seasonArtwork.bannerUrl != null) {'image': seasonArtwork.bannerUrl, 'type': 'banner'},
+        if (seasonArtwork.carouselBackdropUrl != null) {'image': seasonArtwork.carouselBackdropUrl, 'type': 'background'},
+      ]
+    }) : const <Map<String, dynamic>>[];
+
+    final artworks = _extractArtworkRecords(series);
+    final allArtworks = [...seasonRecords, ...artworks];
+
+    final results = <TvdbArtworkItem>[];
+    for (final artwork in allArtworks) {
+      final url = _extractImageFromArtwork(artwork);
+      if (url == null || url.isEmpty) continue;
+
+      final thumbnailUrl = artwork['thumbnail']?.toString() ?? url;
+
+      final typeTokens = _artworkTypeTokens(artwork);
+      final rawType = artwork['type'];
+      final typeInt = _toInt(rawType);
+
+      String type = 'unknown';
+      if (typeTokens.contains('poster') || typeTokens.contains('cover') || typeTokens.contains('keyart') || typeInt == 2 || typeInt == 7) {
+        type = 'poster';
+      } else if (typeTokens.contains('banner') || typeInt == 1) {
+        type = 'banner';
+      } else if (typeTokens.contains('background') || typeTokens.contains('fanart') || typeTokens.contains('back') || typeInt == 3) {
+        type = 'background';
+      } else if (typeTokens.contains('clearlogo') || typeTokens.contains('clear_logo') || typeTokens.contains('clear logo') || typeTokens.contains('logo') || typeTokens.contains('wordmark') || typeInt == 23) {
+        type = 'clearlogo';
+      }
+
+      final language = artwork['language']?.toString();
+      final width = _toInt(artwork['width']);
+      final height = _toInt(artwork['height']);
+      final score = _toDouble(artwork['score']);
+
+      results.add(TvdbArtworkItem(
+        url: url,
+        thumbnailUrl: thumbnailUrl,
+        type: type,
+        language: language,
+        width: width,
+        height: height,
+        score: score,
+      ));
+    }
+
+    results.sort((a, b) {
+      if (a.type != b.type) {
+        return a.type.compareTo(b.type);
+      }
+      final scoreA = a.score ?? 0.0;
+      final scoreB = b.score ?? 0.0;
+      return scoreB.compareTo(scoreA);
+    });
+
+    return results;
   }
 
   Future<String?> getCarouselBackdropUrlForMalId(int malId) async {
@@ -752,29 +959,51 @@ class AnimeTvdbDataSource {
 
   Future<bool> _ensureToken() async {
     if (!isEnabled) return false;
-    if (_token != null && _token!.isNotEmpty) return true;
-
-    try {
-      final body = <String, dynamic>{'apikey': UserConfig.tvdbApiKey};
-      if (UserConfig.tvdbPin.trim().isNotEmpty) {
-        body['pin'] = UserConfig.tvdbPin;
+    if (_token != null && _token!.isNotEmpty) {
+      if (_tvdbDio.options.headers['Authorization'] != 'Bearer $_token') {
+        _tvdbDio.options.headers['Authorization'] = 'Bearer $_token';
       }
-
-      final response = await _tvdbDio.post('/login', data: body);
-      final data = response.data;
-      final root = data is Map ? Map<String, dynamic>.from(data) : null;
-      final payload = root?['data'] is Map
-          ? Map<String, dynamic>.from(root!['data'])
-          : null;
-      final token = payload?['token']?.toString().trim();
-      if (token == null || token.isEmpty) return false;
-
-      _token = token;
-      _tvdbDio.options.headers['Authorization'] = 'Bearer $token';
       return true;
-    } catch (_) {
-      return false;
     }
+
+    if (_loginFuture != null) {
+      return _loginFuture!;
+    }
+
+    final loginCompleter = () async {
+      try {
+        final body = <String, dynamic>{'apikey': UserConfig.tvdbApiKey};
+        if (UserConfig.tvdbPin.trim().isNotEmpty) {
+          body['pin'] = UserConfig.tvdbPin;
+        }
+
+        print('[TVDB] Requesting login token...');
+        final response = await _tvdbDio.post('/login', data: body);
+        final data = response.data;
+        final root = data is Map ? Map<String, dynamic>.from(data) : null;
+        final payload = root?['data'] is Map
+            ? Map<String, dynamic>.from(root!['data'])
+            : null;
+        final token = payload?['token']?.toString().trim();
+        if (token == null || token.isEmpty) {
+          print('[TVDB] Failed to parse login token from payload: $data');
+          return false;
+        }
+
+        _token = token;
+        _tvdbDio.options.headers['Authorization'] = 'Bearer $token';
+        print('[TVDB] Login token set successfully');
+        return true;
+      } catch (e, stack) {
+        print('[TVDB] Login error: $e\n$stack');
+        return false;
+      } finally {
+        _loginFuture = null;
+      }
+    }();
+
+    _loginFuture = loginCompleter;
+    return loginCompleter;
   }
 
   Future<Map<String, dynamic>?> _fetchSeriesExtended(int tvdbId) async {
@@ -798,29 +1027,50 @@ class AnimeTvdbDataSource {
     final ready = await _ensureToken();
     if (!ready) return const [];
 
+    final allRecords = <String, Map<String, dynamic>>{};
     final endpoints = [
-      '/series/$seriesId/artworks?lang=eng',
       '/series/$seriesId/artworks',
+      '/series/$seriesId/artworks?lang=eng',
     ];
 
     for (final endpoint in endpoints) {
       try {
         final response = await _tvdbDio.get(endpoint);
         final data = response.data;
-        if (data is! Map) continue;
+        if (data is! Map) {
+          print('[TVDB] Response data is not a Map for endpoint $endpoint: $data');
+          continue;
+        }
 
         final payload = data['data'];
-        if (payload is! Map) continue;
+        List<Map<String, dynamic>> records = [];
 
-        final normalized = Map<String, dynamic>.from(payload);
-        final records = _extractArtworkRecords(normalized);
-        if (records.isNotEmpty) return records;
-      } catch (_) {
+        if (payload is List) {
+          records = payload
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList();
+        } else if (payload is Map) {
+          records = _extractArtworkRecords(
+            Map<String, dynamic>.from(payload),
+          );
+        } else {
+          print('[TVDB] Payload under "data" is neither List nor Map for endpoint $endpoint: $payload');
+        }
+
+        for (final rec in records) {
+          final key = rec['id']?.toString() ?? rec['image']?.toString();
+          if (key != null && !allRecords.containsKey(key)) {
+            allRecords[key] = rec;
+          }
+        }
+      } catch (e, stack) {
+        print('[TVDB] Failed to fetch series artworks from $endpoint: $e\n$stack');
         continue;
       }
     }
 
-    return const [];
+    return allRecords.values.toList();
   }
 
   Future<Map<String, dynamic>?> _fetchSeasonExtended(int seasonId) async {
@@ -1251,7 +1501,7 @@ class AnimeTvdbDataSource {
       series,
       policy: const _ArtworkSelectionPolicy(
         mode: 'logo',
-        typeHints: ['clearlogo', 'logo', 'wordmark'],
+        typeHints: ['clearlogo', 'clear_logo', 'clear logo', 'logo', 'wordmark'],
       ),
     );
 
@@ -1279,7 +1529,7 @@ class AnimeTvdbDataSource {
           series,
           policy: const _ArtworkSelectionPolicy(
             mode: 'detail-backdrop',
-            typeHints: ['banner', 'fanart', 'background'],
+            typeHints: ['fanart', 'background'],
             targetAspectRatio: 16 / 9,
             preferLandscape: true,
             preferNoText: true,
@@ -1302,19 +1552,8 @@ class AnimeTvdbDataSource {
         _selectArtworkUrl(
           series,
           policy: const _ArtworkSelectionPolicy(
-            mode: 'carousel-poster-no-text',
-            typeHints: ['poster', 'cover', 'keyart'],
-            targetAspectRatio: 2 / 3,
-            preferPortrait: true,
-            preferNoText: true,
-            strictNoText: true,
-          ),
-        ) ??
-        _selectArtworkUrl(
-          series,
-          policy: const _ArtworkSelectionPolicy(
             mode: 'carousel-backdrop',
-            typeHints: ['banner', 'fanart', 'background'],
+            typeHints: ['fanart', 'background'],
             targetAspectRatio: 16 / 9,
             preferLandscape: true,
             preferNoText: true,
@@ -1347,7 +1586,10 @@ class AnimeTvdbDataSource {
     final matches = _selectArtworkMatchesByPolicy(series, policy);
     if (matches.isEmpty) return null;
 
-    final languagePreferred = _prioritizeEnglishCandidates(matches);
+    final languagePreferred = _prioritizeEnglishCandidates(
+      matches,
+      preferNoText: policy.preferNoText,
+    );
     if (languagePreferred.isEmpty) return null;
 
     final best = _pickBestArtworkByPolicy(languagePreferred, policy);
@@ -1427,9 +1669,11 @@ class AnimeTvdbDataSource {
     }
 
     final language = artwork['language']?.toString().trim().toLowerCase();
-    if (language == 'eng' || language == 'en') {
+    if (policy.preferNoText && (language == 'none' || language == null || language.isEmpty || language == 'null')) {
+      score += 25;
+    } else if (language == 'eng' || language == 'en') {
       score += 15;
-    } else if (language == null || language.isEmpty) {
+    } else if (language == null || language.isEmpty || language == 'none' || language == 'null') {
       score += 5;
     }
 
@@ -1475,9 +1719,17 @@ class AnimeTvdbDataSource {
     return null;
   }
 
+  double? _toDouble(dynamic value) {
+    if (value is double) return value;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
   List<Map<String, dynamic>> _prioritizeEnglishCandidates(
-    List<Map<String, dynamic>> candidates,
-  ) {
+    List<Map<String, dynamic>> candidates, {
+    required bool preferNoText,
+  }) {
     if (candidates.isEmpty) return const [];
 
     final english = <Map<String, dynamic>>[];
@@ -1488,16 +1740,22 @@ class AnimeTvdbDataSource {
       final language = candidate['language']?.toString().trim().toLowerCase();
       if (language == 'eng' || language == 'en') {
         english.add(candidate);
-      } else if (language == null || language.isEmpty || language == 'null') {
+      } else if (language == null || language.isEmpty || language == 'null' || language == 'none') {
         neutral.add(candidate);
       } else {
         other.add(candidate);
       }
     }
 
-    if (english.isNotEmpty) return english;
-    if (neutral.isNotEmpty) return neutral;
-    return other;
+    if (preferNoText) {
+      if (neutral.isNotEmpty) return neutral;
+      if (english.isNotEmpty) return english;
+      return other;
+    } else {
+      if (english.isNotEmpty) return english;
+      if (neutral.isNotEmpty) return neutral;
+      return other;
+    }
   }
 
   String? _extractArtworkUrl(
@@ -1509,7 +1767,10 @@ class AnimeTvdbDataSource {
       _ArtworkSelectionPolicy(mode: 'soft', typeHints: typeHints),
     );
     if (matches.isNotEmpty) {
-      final languagePreferred = _prioritizeEnglishCandidates(matches);
+      final languagePreferred = _prioritizeEnglishCandidates(
+        matches,
+        preferNoText: false,
+      );
       if (languagePreferred.isEmpty) return null;
 
       final best = _pickBestArtworkByPolicy(
@@ -1546,7 +1807,10 @@ class AnimeTvdbDataSource {
     );
     if (matches.isEmpty) return null;
 
-    final languagePreferred = _prioritizeEnglishCandidates(matches);
+    final languagePreferred = _prioritizeEnglishCandidates(
+      matches,
+      preferNoText: false,
+    );
     if (languagePreferred.isEmpty) return null;
 
     final best = _pickBestArtworkByPolicy(
@@ -1570,6 +1834,16 @@ class AnimeTvdbDataSource {
   Future<Map<int, String>> _getArtworkTypeMap() async {
     if (_artworkTypeById != null) return _artworkTypeById!;
 
+    const fallback = {
+      1: 'banner',
+      2: 'poster',
+      3: 'background fanart',
+      5: 'icon',
+      7: 'season_poster season poster',
+      22: 'clearart clear_art clear art',
+      23: 'clearlogo clear_logo clear logo logo',
+    };
+
     final cacheKey = 'tvdb_artwork_types';
     final cached = await _cache.getRaw(cacheKey);
     if (cached != null) {
@@ -1588,15 +1862,27 @@ class AnimeTvdbDataSource {
     }
 
     final ready = await _ensureToken();
-    if (!ready) return const {};
+    if (!ready) {
+      print('[TVDB][WARNING] Auth token not ready. Using hardcoded fallback artwork types map.');
+      _artworkTypeById = fallback;
+      return fallback;
+    }
 
     try {
       final response = await _tvdbDio.get('/artwork/types');
       final data = response.data;
-      if (data is! Map) return const {};
+      if (data is! Map) {
+        print('[TVDB][WARNING] /artwork/types response data is not a Map. Using hardcoded fallback artwork types map. Data: $data');
+        _artworkTypeById = fallback;
+        return fallback;
+      }
 
       final payload = data['data'];
-      if (payload is! List) return const {};
+      if (payload is! List) {
+        print('[TVDB][WARNING] /artwork/types payload is not a List. Using hardcoded fallback artwork types map. Payload: $payload');
+        _artworkTypeById = fallback;
+        return fallback;
+      }
 
       final map = <int, String>{};
       for (final item in payload) {
@@ -1620,11 +1906,16 @@ class AnimeTvdbDataSource {
       if (map.isNotEmpty) {
         await _cache.set(cacheKey, map, ttl: longCache);
         _artworkTypeById = map;
+      } else {
+        print('[TVDB][WARNING] Parsed artwork types map is empty. Using hardcoded fallback artwork types map.');
+        _artworkTypeById = fallback;
       }
 
-      return map;
-    } catch (_) {
-      return const {};
+      return _artworkTypeById!;
+    } catch (e, stack) {
+      print('[TVDB][WARNING] Failed to fetch artwork types from API: $e\n$stack. Using hardcoded fallback artwork types map.');
+      _artworkTypeById = fallback;
+      return fallback;
     }
   }
 
@@ -1662,7 +1953,16 @@ class AnimeTvdbDataSource {
       tokens.add(rawType.trim().toLowerCase());
     }
     if (rawType is num) {
-      final mapped = _artworkTypeById?[rawType.toInt()];
+      const fallbackMap = {
+        1: 'banner',
+        2: 'poster',
+        3: 'background fanart',
+        5: 'icon',
+        7: 'season_poster season poster',
+        22: 'clearart clear_art clear art',
+        23: 'clearlogo clear_logo clear logo logo',
+      };
+      final mapped = _artworkTypeById?[rawType.toInt()] ?? fallbackMap[rawType.toInt()];
       if (mapped != null && mapped.isNotEmpty) {
         tokens.add(mapped);
       }
@@ -1824,7 +2124,7 @@ class AnimeTvdbDataSource {
     if (cached != null && cached.episodes.isNotEmpty) return cached;
 
     try {
-      final mapping = await getMappingForMalId(showId);
+      final mapping = await _animeDao.getTvdbMapping(showId);
       final targetTvdbSeason = mapping?.tvdbSeason ?? 1;
       if (seasonNumber != 1 && seasonNumber != targetTvdbSeason) {
         const empty = SeasonData(episodes: []);

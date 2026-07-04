@@ -43,6 +43,7 @@ abstract class StreamingProvider {
     String title = '',
     int season = 1,
     String subDub = 'sub',
+    String preferredQuality = 'auto',
     void Function(String status)? onStatusUpdate,
   });
 }

@@ -1,3 +1,30 @@
+int? _safeInt(dynamic value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value);
+  return null;
+}
+
+double? _safeDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
+bool _safeBool(dynamic value) {
+  if (value == null) return false;
+  if (value is bool) return value;
+  if (value is String) {
+    final lower = value.trim().toLowerCase();
+    return lower == 'true' || lower == '1' || lower == 'yes';
+  }
+  if (value is num) return value.toInt() != 0;
+  return false;
+}
+
 class TvdbMappingEntry {
   final int malId;
   final int tvdbId;
@@ -23,11 +50,11 @@ class TvdbMappingEntry {
 
   factory TvdbMappingEntry.fromJson(Map<String, dynamic> json) {
     return TvdbMappingEntry(
-      malId: (json['malId'] as num?)?.toInt() ?? 0,
-      tvdbId: (json['tvdbId'] as num?)?.toInt() ?? 0,
-      tvdbSeason: (json['tvdbSeason'] as num?)?.toInt() ?? 1,
-      start: (json['start'] as num?)?.toInt() ?? 0,
-      useMapping: json['useMapping'] as bool? ?? false,
+      malId: _safeInt(json['malId']) ?? 0,
+      tvdbId: _safeInt(json['tvdbId']) ?? 0,
+      tvdbSeason: _safeInt(json['tvdbSeason']) ?? 1,
+      start: _safeInt(json['start']) ?? 0,
+      useMapping: _safeBool(json['useMapping']),
     );
   }
 }
@@ -101,18 +128,59 @@ class TvdbSimilarSeries {
       };
 
   factory TvdbSimilarSeries.fromJson(Map<String, dynamic> json) {
-    final rawScore = json['score'];
     return TvdbSimilarSeries(
-      tvdbId: (json['tvdbId'] as num?)?.toInt(),
-      malId: (json['malId'] as num?)?.toInt(),
-        sourceType: (json['sourceType']?.toString().trim().isEmpty ?? true)
+      tvdbId: _safeInt(json['tvdbId']),
+      malId: _safeInt(json['malId']),
+      sourceType: (json['sourceType']?.toString().trim().isEmpty ?? true)
           ? 'anime'
           : json['sourceType']?.toString().trim().toLowerCase(),
       title: json['title']?.toString() ?? '',
       overview: json['overview']?.toString(),
       imageUrl: json['imageUrl']?.toString(),
-      score: rawScore is num ? rawScore.toDouble() : double.tryParse('${rawScore ?? ''}'),
-      year: (json['year'] as num?)?.toInt(),
+      score: _safeDouble(json['score']),
+      year: _safeInt(json['year']),
+    );
+  }
+}
+
+class TvdbArtworkItem {
+  final String url;
+  final String thumbnailUrl;
+  final String type;       // 'poster', 'banner', 'background', 'clearlogo', etc.
+  final String? language;
+  final int? width;
+  final int? height;
+  final double? score;
+
+  const TvdbArtworkItem({
+    required this.url,
+    required this.thumbnailUrl,
+    required this.type,
+    this.language,
+    this.width,
+    this.height,
+    this.score,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'url': url,
+        'thumbnailUrl': thumbnailUrl,
+        'type': type,
+        'language': language,
+        'width': width,
+        'height': height,
+        'score': score,
+      };
+
+  factory TvdbArtworkItem.fromJson(Map<String, dynamic> json) {
+    return TvdbArtworkItem(
+      url: json['url']?.toString() ?? '',
+      thumbnailUrl: json['thumbnailUrl']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      language: json['language']?.toString(),
+      width: _safeInt(json['width']),
+      height: _safeInt(json['height']),
+      score: _safeDouble(json['score']),
     );
   }
 }

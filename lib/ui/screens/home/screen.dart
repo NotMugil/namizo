@@ -43,11 +43,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _prewarmHomeContent() async {
-    await Future.wait([
-      ref.read(featuredAnimeProvider.future),
-      ref.read(featuredAnimeLogosProvider.future),
-      ref.read(featuredAnimePostersProvider.future),
-    ]);
+    // Only prewarm the base list – logos and banners stream in progressively.
+    await ref.read(featuredAnimeProvider.future);
   }
 
   @override
@@ -60,7 +57,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final featuredContent = ref.watch(featuredAnimeProvider);
     final featuredLogos = ref.watch(featuredAnimeLogosProvider);
-    final featuredPosters = ref.watch(featuredAnimePostersProvider);
+    final featuredBanners = ref.watch(featuredAnimeBannersProvider);
     final homeFeedOrder = ref.watch(homeFeedOrderProvider);
     final aniListViewerAsync = ref.watch(aniListViewerProvider);
     final easterEggEnabled = ref.watch(easterEggHomeLogoProvider);
@@ -77,9 +74,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         }
       });
     });
-    ref.listen(featuredAnimePostersProvider, (_, next) {
-      next.whenData((posters) {
-        for (final url in posters.values) {
+    ref.listen(featuredAnimeBannersProvider, (_, next) {
+      next.whenData((banners) {
+        for (final url in banners.values) {
           if (url != null && url.isNotEmpty) {
             precacheImage(CachedNetworkImageProvider(url), context);
           }
@@ -187,18 +184,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: RepaintBoundary(
               child: featuredContent.when(
                 data: (content) {
-                  final postersReady =
-                      featuredPosters.hasValue &&
-                      !featuredPosters.isLoading &&
-                      (featuredPosters.valueOrNull?.isNotEmpty ?? false);
-
-                  if (!postersReady) return const HeroBannerShimmer();
-
+                  // Render immediately with AniList data.
+                  // logos/banners maps stream in over time and rebuild the carousel
+                  // progressively as TVDB assets resolve.
                   return HeroBannerCarousel(
                     items: content,
-                    logos: featuredLogos.value ?? {},
-                    posters:
-                        featuredPosters.valueOrNull ?? const <int, String?>{},
+                    logos: featuredLogos.valueOrNull ?? const <int, String?>{},
+                    banners:
+                        featuredBanners.valueOrNull ?? const <int, String?>{},
                   );
                 },
                 loading: () => const HeroBannerShimmer(),

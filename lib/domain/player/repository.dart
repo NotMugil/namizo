@@ -9,6 +9,7 @@ abstract class PlayerRepository {
     required int season,
     required int episode,
     required String subDubPreference,
+    String preferredQuality = 'auto',
     int? anilistId,
     int? malId,
     void Function(String status)? onStatusUpdate,

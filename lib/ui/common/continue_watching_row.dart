@@ -41,13 +41,14 @@ class ContinueWatchingRow extends ConsumerWidget {
             ),
           );
         }
+        final displayedItems = items.take(20).toList();
         return SizedBox(
-          height: 240,
+          height: 195,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            itemCount: items.length,
+            itemCount: displayedItems.length,
             itemBuilder: (context, index) {
-              return MediaCard(history: items[index]);
+              return MediaCard(history: displayedItems[index]);
             },
           ),
         );

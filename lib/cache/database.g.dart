@@ -3003,6 +3003,353 @@ class PlayerSessionMappingsCompanion
   }
 }
 
+class $UserArtworkOverridesTable extends UserArtworkOverrides
+    with TableInfo<$UserArtworkOverridesTable, UserArtworkOverrideData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UserArtworkOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _anilistIdMeta =
+      const VerificationMeta('anilistId');
+  @override
+  late final GeneratedColumn<int> anilistId = GeneratedColumn<int>(
+      'anilist_id', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _posterUrlMeta =
+      const VerificationMeta('posterUrl');
+  @override
+  late final GeneratedColumn<String> posterUrl = GeneratedColumn<String>(
+      'poster_url', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _backdropUrlMeta =
+      const VerificationMeta('backdropUrl');
+  @override
+  late final GeneratedColumn<String> backdropUrl = GeneratedColumn<String>(
+      'backdrop_url', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _bannerUrlMeta =
+      const VerificationMeta('bannerUrl');
+  @override
+  late final GeneratedColumn<String> bannerUrl = GeneratedColumn<String>(
+      'banner_url', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _logoUrlMeta =
+      const VerificationMeta('logoUrl');
+  @override
+  late final GeneratedColumn<String> logoUrl = GeneratedColumn<String>(
+      'logo_url', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [anilistId, posterUrl, backdropUrl, bannerUrl, logoUrl, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'user_artwork_overrides';
+  @override
+  VerificationContext validateIntegrity(
+      Insertable<UserArtworkOverrideData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('anilist_id')) {
+      context.handle(_anilistIdMeta,
+          anilistId.isAcceptableOrUnknown(data['anilist_id']!, _anilistIdMeta));
+    }
+    if (data.containsKey('poster_url')) {
+      context.handle(_posterUrlMeta,
+          posterUrl.isAcceptableOrUnknown(data['poster_url']!, _posterUrlMeta));
+    }
+    if (data.containsKey('backdrop_url')) {
+      context.handle(
+          _backdropUrlMeta,
+          backdropUrl.isAcceptableOrUnknown(
+              data['backdrop_url']!, _backdropUrlMeta));
+    }
+    if (data.containsKey('banner_url')) {
+      context.handle(_bannerUrlMeta,
+          bannerUrl.isAcceptableOrUnknown(data['banner_url']!, _bannerUrlMeta));
+    }
+    if (data.containsKey('logo_url')) {
+      context.handle(_logoUrlMeta,
+          logoUrl.isAcceptableOrUnknown(data['logo_url']!, _logoUrlMeta));
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {anilistId};
+  @override
+  UserArtworkOverrideData map(Map<String, dynamic> data,
+      {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UserArtworkOverrideData(
+      anilistId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}anilist_id'])!,
+      posterUrl: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}poster_url']),
+      backdropUrl: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}backdrop_url']),
+      bannerUrl: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}banner_url']),
+      logoUrl: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}logo_url']),
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $UserArtworkOverridesTable createAlias(String alias) {
+    return $UserArtworkOverridesTable(attachedDatabase, alias);
+  }
+}
+
+class UserArtworkOverrideData extends DataClass
+    implements Insertable<UserArtworkOverrideData> {
+  final int anilistId;
+  final String? posterUrl;
+  final String? backdropUrl;
+  final String? bannerUrl;
+  final String? logoUrl;
+  final DateTime updatedAt;
+  const UserArtworkOverrideData(
+      {required this.anilistId,
+      this.posterUrl,
+      this.backdropUrl,
+      this.bannerUrl,
+      this.logoUrl,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['anilist_id'] = Variable<int>(anilistId);
+    if (!nullToAbsent || posterUrl != null) {
+      map['poster_url'] = Variable<String>(posterUrl);
+    }
+    if (!nullToAbsent || backdropUrl != null) {
+      map['backdrop_url'] = Variable<String>(backdropUrl);
+    }
+    if (!nullToAbsent || bannerUrl != null) {
+      map['banner_url'] = Variable<String>(bannerUrl);
+    }
+    if (!nullToAbsent || logoUrl != null) {
+      map['logo_url'] = Variable<String>(logoUrl);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  UserArtworkOverridesCompanion toCompanion(bool nullToAbsent) {
+    return UserArtworkOverridesCompanion(
+      anilistId: Value(anilistId),
+      posterUrl: posterUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(posterUrl),
+      backdropUrl: backdropUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(backdropUrl),
+      bannerUrl: bannerUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bannerUrl),
+      logoUrl: logoUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(logoUrl),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory UserArtworkOverrideData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UserArtworkOverrideData(
+      anilistId: serializer.fromJson<int>(json['anilistId']),
+      posterUrl: serializer.fromJson<String?>(json['posterUrl']),
+      backdropUrl: serializer.fromJson<String?>(json['backdropUrl']),
+      bannerUrl: serializer.fromJson<String?>(json['bannerUrl']),
+      logoUrl: serializer.fromJson<String?>(json['logoUrl']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'anilistId': serializer.toJson<int>(anilistId),
+      'posterUrl': serializer.toJson<String?>(posterUrl),
+      'backdropUrl': serializer.toJson<String?>(backdropUrl),
+      'bannerUrl': serializer.toJson<String?>(bannerUrl),
+      'logoUrl': serializer.toJson<String?>(logoUrl),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  UserArtworkOverrideData copyWith(
+          {int? anilistId,
+          Value<String?> posterUrl = const Value.absent(),
+          Value<String?> backdropUrl = const Value.absent(),
+          Value<String?> bannerUrl = const Value.absent(),
+          Value<String?> logoUrl = const Value.absent(),
+          DateTime? updatedAt}) =>
+      UserArtworkOverrideData(
+        anilistId: anilistId ?? this.anilistId,
+        posterUrl: posterUrl.present ? posterUrl.value : this.posterUrl,
+        backdropUrl: backdropUrl.present ? backdropUrl.value : this.backdropUrl,
+        bannerUrl: bannerUrl.present ? bannerUrl.value : this.bannerUrl,
+        logoUrl: logoUrl.present ? logoUrl.value : this.logoUrl,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  UserArtworkOverrideData copyWithCompanion(
+      UserArtworkOverridesCompanion data) {
+    return UserArtworkOverrideData(
+      anilistId: data.anilistId.present ? data.anilistId.value : this.anilistId,
+      posterUrl: data.posterUrl.present ? data.posterUrl.value : this.posterUrl,
+      backdropUrl:
+          data.backdropUrl.present ? data.backdropUrl.value : this.backdropUrl,
+      bannerUrl: data.bannerUrl.present ? data.bannerUrl.value : this.bannerUrl,
+      logoUrl: data.logoUrl.present ? data.logoUrl.value : this.logoUrl,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserArtworkOverrideData(')
+          ..write('anilistId: $anilistId, ')
+          ..write('posterUrl: $posterUrl, ')
+          ..write('backdropUrl: $backdropUrl, ')
+          ..write('bannerUrl: $bannerUrl, ')
+          ..write('logoUrl: $logoUrl, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      anilistId, posterUrl, backdropUrl, bannerUrl, logoUrl, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UserArtworkOverrideData &&
+          other.anilistId == this.anilistId &&
+          other.posterUrl == this.posterUrl &&
+          other.backdropUrl == this.backdropUrl &&
+          other.bannerUrl == this.bannerUrl &&
+          other.logoUrl == this.logoUrl &&
+          other.updatedAt == this.updatedAt);
+}
+
+class UserArtworkOverridesCompanion
+    extends UpdateCompanion<UserArtworkOverrideData> {
+  final Value<int> anilistId;
+  final Value<String?> posterUrl;
+  final Value<String?> backdropUrl;
+  final Value<String?> bannerUrl;
+  final Value<String?> logoUrl;
+  final Value<DateTime> updatedAt;
+  const UserArtworkOverridesCompanion({
+    this.anilistId = const Value.absent(),
+    this.posterUrl = const Value.absent(),
+    this.backdropUrl = const Value.absent(),
+    this.bannerUrl = const Value.absent(),
+    this.logoUrl = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  UserArtworkOverridesCompanion.insert({
+    this.anilistId = const Value.absent(),
+    this.posterUrl = const Value.absent(),
+    this.backdropUrl = const Value.absent(),
+    this.bannerUrl = const Value.absent(),
+    this.logoUrl = const Value.absent(),
+    required DateTime updatedAt,
+  }) : updatedAt = Value(updatedAt);
+  static Insertable<UserArtworkOverrideData> custom({
+    Expression<int>? anilistId,
+    Expression<String>? posterUrl,
+    Expression<String>? backdropUrl,
+    Expression<String>? bannerUrl,
+    Expression<String>? logoUrl,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (anilistId != null) 'anilist_id': anilistId,
+      if (posterUrl != null) 'poster_url': posterUrl,
+      if (backdropUrl != null) 'backdrop_url': backdropUrl,
+      if (bannerUrl != null) 'banner_url': bannerUrl,
+      if (logoUrl != null) 'logo_url': logoUrl,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  UserArtworkOverridesCompanion copyWith(
+      {Value<int>? anilistId,
+      Value<String?>? posterUrl,
+      Value<String?>? backdropUrl,
+      Value<String?>? bannerUrl,
+      Value<String?>? logoUrl,
+      Value<DateTime>? updatedAt}) {
+    return UserArtworkOverridesCompanion(
+      anilistId: anilistId ?? this.anilistId,
+      posterUrl: posterUrl ?? this.posterUrl,
+      backdropUrl: backdropUrl ?? this.backdropUrl,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      logoUrl: logoUrl ?? this.logoUrl,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (anilistId.present) {
+      map['anilist_id'] = Variable<int>(anilistId.value);
+    }
+    if (posterUrl.present) {
+      map['poster_url'] = Variable<String>(posterUrl.value);
+    }
+    if (backdropUrl.present) {
+      map['backdrop_url'] = Variable<String>(backdropUrl.value);
+    }
+    if (bannerUrl.present) {
+      map['banner_url'] = Variable<String>(bannerUrl.value);
+    }
+    if (logoUrl.present) {
+      map['logo_url'] = Variable<String>(logoUrl.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserArtworkOverridesCompanion(')
+          ..write('anilistId: $anilistId, ')
+          ..write('posterUrl: $posterUrl, ')
+          ..write('backdropUrl: $backdropUrl, ')
+          ..write('bannerUrl: $bannerUrl, ')
+          ..write('logoUrl: $logoUrl, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3015,6 +3362,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $NewEpisodesTable newEpisodes = $NewEpisodesTable(this);
   late final $PlayerSessionMappingsTable playerSessionMappings =
       $PlayerSessionMappingsTable(this);
+  late final $UserArtworkOverridesTable userArtworkOverrides =
+      $UserArtworkOverridesTable(this);
   late final HistoryDao historyDao = HistoryDao(this as AppDatabase);
   late final EntriesDao entriesDao = EntriesDao(this as AppDatabase);
   late final AnimeDao animeDao = AnimeDao(this as AppDatabase);
@@ -3030,7 +3379,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         cachedAnimes,
         tvdbMappings,
         newEpisodes,
-        playerSessionMappings
+        playerSessionMappings,
+        userArtworkOverrides
       ];
 }
 
@@ -4540,6 +4890,194 @@ typedef $$PlayerSessionMappingsTableProcessedTableManager
         ),
         PlayerSessionMappingData,
         PrefetchHooks Function()>;
+typedef $$UserArtworkOverridesTableCreateCompanionBuilder
+    = UserArtworkOverridesCompanion Function({
+  Value<int> anilistId,
+  Value<String?> posterUrl,
+  Value<String?> backdropUrl,
+  Value<String?> bannerUrl,
+  Value<String?> logoUrl,
+  required DateTime updatedAt,
+});
+typedef $$UserArtworkOverridesTableUpdateCompanionBuilder
+    = UserArtworkOverridesCompanion Function({
+  Value<int> anilistId,
+  Value<String?> posterUrl,
+  Value<String?> backdropUrl,
+  Value<String?> bannerUrl,
+  Value<String?> logoUrl,
+  Value<DateTime> updatedAt,
+});
+
+class $$UserArtworkOverridesTableFilterComposer
+    extends Composer<_$AppDatabase, $UserArtworkOverridesTable> {
+  $$UserArtworkOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get anilistId => $composableBuilder(
+      column: $table.anilistId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get posterUrl => $composableBuilder(
+      column: $table.posterUrl, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get backdropUrl => $composableBuilder(
+      column: $table.backdropUrl, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get bannerUrl => $composableBuilder(
+      column: $table.bannerUrl, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get logoUrl => $composableBuilder(
+      column: $table.logoUrl, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$UserArtworkOverridesTableOrderingComposer
+    extends Composer<_$AppDatabase, $UserArtworkOverridesTable> {
+  $$UserArtworkOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get anilistId => $composableBuilder(
+      column: $table.anilistId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get posterUrl => $composableBuilder(
+      column: $table.posterUrl, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get backdropUrl => $composableBuilder(
+      column: $table.backdropUrl, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get bannerUrl => $composableBuilder(
+      column: $table.bannerUrl, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get logoUrl => $composableBuilder(
+      column: $table.logoUrl, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$UserArtworkOverridesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UserArtworkOverridesTable> {
+  $$UserArtworkOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get anilistId =>
+      $composableBuilder(column: $table.anilistId, builder: (column) => column);
+
+  GeneratedColumn<String> get posterUrl =>
+      $composableBuilder(column: $table.posterUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get backdropUrl => $composableBuilder(
+      column: $table.backdropUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get bannerUrl =>
+      $composableBuilder(column: $table.bannerUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get logoUrl =>
+      $composableBuilder(column: $table.logoUrl, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$UserArtworkOverridesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $UserArtworkOverridesTable,
+    UserArtworkOverrideData,
+    $$UserArtworkOverridesTableFilterComposer,
+    $$UserArtworkOverridesTableOrderingComposer,
+    $$UserArtworkOverridesTableAnnotationComposer,
+    $$UserArtworkOverridesTableCreateCompanionBuilder,
+    $$UserArtworkOverridesTableUpdateCompanionBuilder,
+    (
+      UserArtworkOverrideData,
+      BaseReferences<_$AppDatabase, $UserArtworkOverridesTable,
+          UserArtworkOverrideData>
+    ),
+    UserArtworkOverrideData,
+    PrefetchHooks Function()> {
+  $$UserArtworkOverridesTableTableManager(
+      _$AppDatabase db, $UserArtworkOverridesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UserArtworkOverridesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UserArtworkOverridesTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UserArtworkOverridesTableAnnotationComposer(
+                  $db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> anilistId = const Value.absent(),
+            Value<String?> posterUrl = const Value.absent(),
+            Value<String?> backdropUrl = const Value.absent(),
+            Value<String?> bannerUrl = const Value.absent(),
+            Value<String?> logoUrl = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+          }) =>
+              UserArtworkOverridesCompanion(
+            anilistId: anilistId,
+            posterUrl: posterUrl,
+            backdropUrl: backdropUrl,
+            bannerUrl: bannerUrl,
+            logoUrl: logoUrl,
+            updatedAt: updatedAt,
+          ),
+          createCompanionCallback: ({
+            Value<int> anilistId = const Value.absent(),
+            Value<String?> posterUrl = const Value.absent(),
+            Value<String?> backdropUrl = const Value.absent(),
+            Value<String?> bannerUrl = const Value.absent(),
+            Value<String?> logoUrl = const Value.absent(),
+            required DateTime updatedAt,
+          }) =>
+              UserArtworkOverridesCompanion.insert(
+            anilistId: anilistId,
+            posterUrl: posterUrl,
+            backdropUrl: backdropUrl,
+            bannerUrl: bannerUrl,
+            logoUrl: logoUrl,
+            updatedAt: updatedAt,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$UserArtworkOverridesTableProcessedTableManager
+    = ProcessedTableManager<
+        _$AppDatabase,
+        $UserArtworkOverridesTable,
+        UserArtworkOverrideData,
+        $$UserArtworkOverridesTableFilterComposer,
+        $$UserArtworkOverridesTableOrderingComposer,
+        $$UserArtworkOverridesTableAnnotationComposer,
+        $$UserArtworkOverridesTableCreateCompanionBuilder,
+        $$UserArtworkOverridesTableUpdateCompanionBuilder,
+        (
+          UserArtworkOverrideData,
+          BaseReferences<_$AppDatabase, $UserArtworkOverridesTable,
+              UserArtworkOverrideData>
+        ),
+        UserArtworkOverrideData,
+        PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4558,4 +5096,6 @@ class $AppDatabaseManager {
       $$NewEpisodesTableTableManager(_db, _db.newEpisodes);
   $$PlayerSessionMappingsTableTableManager get playerSessionMappings =>
       $$PlayerSessionMappingsTableTableManager(_db, _db.playerSessionMappings);
+  $$UserArtworkOverridesTableTableManager get userArtworkOverrides =>
+      $$UserArtworkOverridesTableTableManager(_db, _db.userArtworkOverrides);
 }

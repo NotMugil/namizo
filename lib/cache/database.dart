@@ -10,6 +10,7 @@ import 'tables/history.dart';
 import 'tables/mappings.dart';
 import 'tables/new_episodes.dart';
 import 'tables/player_sessions.dart';
+import 'tables/user_artwork.dart';
 import 'dao/anime.dart';
 import 'dao/entries.dart';
 import 'dao/history.dart';
@@ -26,6 +27,7 @@ part 'database.g.dart';
     TvdbMappings,
     NewEpisodes,
     PlayerSessionMappings,
+    UserArtworkOverrides,
   ],
   daos: [
     HistoryDao,
@@ -38,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -50,6 +52,18 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         // Phase 5 refactor: add provider session cache table
         await m.createTable(playerSessionMappings);
+      }
+      if (from < 4) {
+        // Add user artwork overrides table
+        await m.createTable(userArtworkOverrides);
+      }
+      if (from < 5) {
+        // Clear cached animes to refresh outdated artwork cache with new high-quality selections
+        await delete(cachedAnimes).go();
+      }
+      if (from < 6) {
+        // Clear cached animes again to reload full list of posters/banners with handles List/Map payload formats
+        await delete(cachedAnimes).go();
       }
     },
   );

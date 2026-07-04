@@ -18,6 +18,9 @@ import 'widgets/webview_player.dart';
 import 'widgets/native_player.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/application/history/provider.dart';
+import 'package:namizo/services/aniskip.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:namizo/utils/utils.dart';
 
 
 /// Screen wrapper for video playback handling embed iframe loading and direct stream sources.
@@ -48,6 +51,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   String _currentProvider = '';
   int _currentEpisode = 0;
   SeasonData? _currentSeasonData;
+  Duration _currentPosition = Duration.zero;
+  List<SkipTime> _skipTimes = [];
   
   bool _showControls = true;
   Timer? _controlsTimer;
@@ -105,7 +110,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   }
 
   // Helpers
-  Future<void> _initializePlayer() async {
+  Future<void> _initializePlayer({Duration? startPositionOverride}) async {
     if (!mounted) return;
     setState(() {
       _isLoading = true;
@@ -138,6 +143,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
       final playerRepo = ref.read(playerRepositoryProvider);
       final subDubPref = ref.read(animeSubDubProvider);
+      final qualityPref = ref.read(videoQualityProvider);
 
       int? malId;
       try {
@@ -154,6 +160,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         season: widget.season,
         episode: _currentEpisode,
         subDubPreference: subDubPref,
+        preferredQuality: qualityPref,
         anilistId: widget.mediaId,
         malId: malId,
         onStatusUpdate: (status) {
@@ -169,35 +176,45 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         throw Exception('Failed to resolve streaming source');
       }
 
-      // Fetch starting position from watch history
-      Duration? startAt;
-      try {
-        final history = await ref.read(mediaHistoryProvider(widget.mediaId).future);
-        if (history != null) {
-          if (media.mediaType == 'tv') {
-            final epKey = 's${widget.season}e$_currentEpisode';
-            final epProgress = history.episodes[epKey];
-            if (epProgress != null) {
-              final pos = epProgress.lastPositionSeconds;
-              final dur = epProgress.totalDurationSeconds;
+      // Fetch starting position from watch history or override
+      Duration? startAt = startPositionOverride;
+      if (startAt == null) {
+        try {
+          final history = await ref.read(mediaHistoryProvider(widget.mediaId).future);
+          if (history != null) {
+            if (media.mediaType == 'tv') {
+              final epKey = 's${widget.season}e$_currentEpisode';
+              final epProgress = history.episodes[epKey];
+              if (epProgress != null) {
+                final pos = epProgress.lastPositionSeconds;
+                final dur = epProgress.totalDurationSeconds;
+                if (pos < dur * 0.95) {
+                  startAt = Duration(seconds: pos);
+                }
+              }
+            } else {
+              final pos = history.lastPositionSeconds;
+              final dur = history.totalDurationSeconds;
               if (pos < dur * 0.95) {
                 startAt = Duration(seconds: pos);
               }
             }
-          } else {
-            final pos = history.lastPositionSeconds;
-            final dur = history.totalDurationSeconds;
-            if (pos < dur * 0.95) {
-              startAt = Duration(seconds: pos);
-            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
+
+      List<SkipTime> skipTimes = [];
+      if (malId != null) {
+        try {
+          skipTimes = await AniSkipService.getSkipTimes(malId, _currentEpisode);
+        } catch (_) {}
+      }
 
       if (mounted) {
         setState(() {
           _streamSource = source;
           _startAt = startAt;
+          _skipTimes = skipTimes;
           _isLoading = false;
         });
       }
@@ -356,54 +373,191 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
 
 
+  Widget _buildEpisodePlaceholder() {
+    return Container(
+      color: Colors.white.withValues(alpha: 0.05),
+      child: const Center(
+        child: Icon(
+          Icons.play_arrow_rounded,
+          color: Colors.white30,
+          size: 32,
+        ),
+      ),
+    );
+  }
+
   void _showEpisodesOverlay() {
     if (_currentSeasonData == null) return;
     _controlsTimer?.cancel();
+
+    final currentEpisodeIndex = _currentSeasonData!.episodes.indexWhere(
+      (ep) => ep.episodeNumber == _currentEpisode,
+    );
+    final initialOffset = currentEpisodeIndex > 0 ? (currentEpisodeIndex * 110.0) : 0.0;
+    final scrollController = ScrollController(initialScrollOffset: initialOffset);
+
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.black87,
+      backgroundColor: NamizoTheme.surface,
+      isScrollControlled: true,
+      elevation: 10,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) {
-        return SafeArea(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Episodes',
-                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: _currentSeasonData!.episodes.length,
-                    itemBuilder: (context, index) {
-                      final ep = _currentSeasonData!.episodes[index];
-                      final isCurrent = ep.episodeNumber == _currentEpisode;
-                      return ListTile(
-                        title: Text(
-                          'Episode ${ep.episodeNumber}: ${ep.episodeName}',
-                          style: TextStyle(color: isCurrent ? NamizoTheme.primary : Colors.white),
-                        ),
-                        selected: isCurrent,
-                        onTap: () {
-                          Navigator.pop(context);
-                          setState(() {
-                            _currentEpisode = ep.episodeNumber;
-                            _streamSource = null;
-                          });
-                          _initializePlayer();
-                        },
-                      );
-                    },
+        return Container(
+          height: MediaQuery.of(context).size.height * 0.75,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Drag Handle Indicator
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 8, bottom: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              ],
-            ),
+              ),
+              // Header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Episodes',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Episodes List
+              Expanded(
+                child: ListView.builder(
+                  controller: scrollController,
+                  itemCount: _currentSeasonData!.episodes.length,
+                  itemBuilder: (context, index) {
+                    final ep = _currentSeasonData!.episodes[index];
+                    final isCurrent = ep.episodeNumber == _currentEpisode;
+                    final stillUrl = resolveImageUrl(ep.stillPath) ?? '';
+                    final titleText = ep.episodeName ?? 'Episode ${ep.episodeNumber}';
+                    
+                    return InkWell(
+                      onTap: () {
+                        Navigator.pop(context);
+                        setState(() {
+                          _currentEpisode = ep.episodeNumber;
+                          _streamSource = null;
+                        });
+                        _initializePlayer();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // 16:9 Thumbnail
+                            Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    width: 130,
+                                    height: 73, // 130 * 9 / 16 = 73
+                                    child: stillUrl.isNotEmpty
+                                        ? CachedNetworkImage(
+                                            imageUrl: stillUrl,
+                                            fit: BoxFit.cover,
+                                            placeholder: (context, url) => Container(
+                                              color: Colors.white.withValues(alpha: 0.05),
+                                              child: const Center(
+                                                child: SizedBox(
+                                                  width: 20,
+                                                  height: 20,
+                                                  child: CircularProgressIndicator(
+                                                    color: NamizoTheme.primary,
+                                                    strokeWidth: 2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            errorWidget: (context, url, error) => _buildEpisodePlaceholder(),
+                                          )
+                                        : _buildEpisodePlaceholder(),
+                                  ),
+                                ),
+                                if (isCurrent)
+                                  Positioned.fill(
+                                    child: Container(
+                                      color: Colors.black54,
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: NamizoTheme.primary,
+                                          size: 36,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(width: 16),
+                            // Details
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${ep.episodeNumber}. $titleText',
+                                    style: TextStyle(
+                                      color: isCurrent ? NamizoTheme.primary : Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    ep.overview ?? 'No description available.',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                      height: 1.3,
+                                    ),
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -438,7 +592,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           subtitle: media?.mediaType == 'tv'
                               ? 'Season ${widget.season} • Episode $_currentEpisode'
                               : 'Movie',
+                          availableQualities: (_streamSource as DirectSource).availableQualities,
+                          currentQuality: ref.watch(videoQualityProvider),
+                          currentSubDub: ref.watch(animeSubDubProvider),
+                          skipTimes: _skipTimes,
+                          onQualityChanged: (quality) {
+                            ref.read(videoQualityProvider.notifier).setQuality(quality);
+                            _initializePlayer(startPositionOverride: _currentPosition);
+                          },
+                          onSubDubChanged: (subDub) {
+                            ref.read(animeSubDubProvider.notifier).setPreference(subDub);
+                            _initializePlayer(startPositionOverride: _currentPosition);
+                          },
                           onProgress: (position, duration) {
+                            _currentPosition = position;
                             _handlePlayerEvent('time', position.inSeconds.toDouble(), duration.inSeconds.toDouble());
                           },
                           onEnded: () {

@@ -8,6 +8,7 @@ import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:namizo/providers/settings.dart';
 import 'package:namizo/theme/theme.dart';
+import 'package:namizo/services/aniskip.dart';
 
 class NativePlayer extends ConsumerStatefulWidget {
   final String url;
@@ -20,6 +21,13 @@ class NativePlayer extends ConsumerStatefulWidget {
   final VoidCallback? onBack;
   final VoidCallback? onEpisodes;
 
+  final List<String> availableQualities;
+  final String currentQuality;
+  final String currentSubDub;
+  final List<SkipTime> skipTimes;
+  final Function(String quality)? onQualityChanged;
+  final Function(String subDub)? onSubDubChanged;
+
   const NativePlayer({
     super.key,
     required this.url,
@@ -31,6 +39,12 @@ class NativePlayer extends ConsumerStatefulWidget {
     this.onEnded,
     this.onBack,
     this.onEpisodes,
+    required this.availableQualities,
+    required this.currentQuality,
+    required this.currentSubDub,
+    required this.skipTimes,
+    this.onQualityChanged,
+    this.onSubDubChanged,
   });
 
   @override
@@ -61,6 +75,9 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
   bool _isSeekingRight = true;
   Timer? _hideIndicatorTimer;
   bool _ignoreCurrentDrag = false;
+  bool _isDraggingVolume = false;
+  bool _isInIntroSegment = false;
+  bool _isInOutroSegment = false;
   
   int _seekAccumulation = 0;
   Timer? _seekAccumulationTimer;
@@ -93,6 +110,7 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
         if (!_disposed && mounted) {
           setState(() => _position = position);
           widget.onProgress?.call(_position, _duration);
+          _checkSkipSegments(position);
         }
       }),
       player.stream.duration.listen((duration) {
@@ -136,6 +154,7 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
     _subscriptions.clear();
     player.stop();
     player.dispose();
+    FlutterVolumeController.updateShowSystemUI(true);
     FlutterVolumeController.removeListener();
     _hideControlsTimer?.cancel();
     _hideIndicatorTimer?.cancel();
@@ -148,8 +167,11 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
       _brightness = await ScreenBrightness().current;
       final vol = await FlutterVolumeController.getVolume();
       if (vol != null) _volume = vol;
+      await FlutterVolumeController.updateShowSystemUI(false);
       FlutterVolumeController.addListener((volume) {
-        if (mounted) setState(() => _volume = volume);
+        if (mounted && !_isDraggingVolume) {
+          setState(() => _volume = volume);
+        }
       });
     } catch (e) {
       debugPrint('Error getting hardware levels: $e');
@@ -232,6 +254,7 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
 
   void _onVerticalDragStart(DragStartDetails details) {
     if (_isLocked) return;
+    _isDraggingVolume = false;
     final screenHeight = MediaQuery.of(context).size.height;
     final yPos = details.globalPosition.dy;
     
@@ -254,6 +277,7 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
         _showVolumeIndicator = false;
         ScreenBrightness().setScreenBrightness(_brightness);
       } else {
+        _isDraggingVolume = true;
         _volume = (_volume - (delta * sensitivity)).clamp(0.0, 1.0);
         _showVolumeIndicator = true;
         _showBrightnessIndicator = false;
@@ -264,6 +288,7 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
 
   void _onVerticalDragEnd(DragEndDetails details) {
     if (_isLocked) return;
+    _isDraggingVolume = false;
     _hideIndicatorTimer?.cancel();
     _hideIndicatorTimer = Timer(const Duration(milliseconds: 800), () {
       if (mounted) {
@@ -352,105 +377,268 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
 
   void _showSettingsDialog() {
     _hideControlsTimer?.cancel();
-    showModalBottomSheet(
+    showGeneralDialog(
       context: context,
-      backgroundColor: Colors.black87,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return Consumer(builder: (context, ref, child) {
-          final currentSpeed = ref.watch(playbackSpeedProvider);
-          return SafeArea(
+      barrierDismissible: true,
+      barrierLabel: 'Settings Overlay',
+      barrierColor: Colors.black26,
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (context, anim1, anim2) {
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Material(
+            color: Colors.black,
             child: Container(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Playback Speed',
-                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((speed) {
-                        final isSelected = speed == currentSpeed;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                          child: ChoiceChip(
-                            label: Text('${speed}x', style: TextStyle(color: isSelected ? Colors.black : Colors.white)),
-                            selected: isSelected,
-                            selectedColor: NamizoTheme.primary,
-                            backgroundColor: Colors.white12,
-                            onSelected: (selected) {
-                              if (selected) {
-                                ref.read(playbackSpeedProvider.notifier).setSpeed(speed);
-                                player.setRate(speed);
-                                Navigator.pop(context);
-                                _startHideTimer();
-                              }
-                            },
+              width: 350,
+              height: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              child: SafeArea(
+                left: false,
+                child: Consumer(
+                  builder: (context, ref, child) {
+                    final currentSpeed = ref.watch(playbackSpeedProvider);
+                    final qualities = ['auto', ...widget.availableQualities];
+                    final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+
+                    return Theme(
+                      data: Theme.of(context),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.settings, color: Colors.white, size: 24),
+                                const SizedBox(width: 12),
+                                Text(
+                                  'Settings',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontFamily: fontFamily,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const Spacer(),
+                                IconButton(
+                                  icon: const Icon(Icons.close, color: Colors.white, size: 20),
+                                  onPressed: () => Navigator.pop(context),
+                                ),
+                              ],
+                            ),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Audio & Subtitles',
-                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  ListTile(
-                    title: const Text('Subtitles', style: TextStyle(color: Colors.white70)),
-                    trailing: DropdownButton<SubtitleTrack>(
-                      dropdownColor: Colors.black87,
-                      value: player.state.track.subtitle,
-                      items: player.state.tracks.subtitle.map((track) {
-                        return DropdownMenuItem(
-                          value: track,
-                          child: Text(track.title ?? track.language ?? track.id, style: const TextStyle(color: Colors.white)),
-                        );
-                      }).toList(),
-                      onChanged: (track) {
-                        if (track != null) {
-                          player.setSubtitleTrack(track);
-                          Navigator.pop(context);
-                          _startHideTimer();
-                        }
-                      },
-                    ),
-                  ),
-                  ListTile(
-                    title: const Text('Audio Track', style: TextStyle(color: Colors.white70)),
-                    trailing: DropdownButton<AudioTrack>(
-                      dropdownColor: Colors.black87,
-                      value: player.state.track.audio,
-                      items: player.state.tracks.audio.map((track) {
-                        return DropdownMenuItem(
-                          value: track,
-                          child: Text(track.title ?? track.language ?? track.id, style: const TextStyle(color: Colors.white)),
-                        );
-                      }).toList(),
-                      onChanged: (track) {
-                        if (track != null) {
-                          player.setAudioTrack(track);
-                          Navigator.pop(context);
-                          _startHideTimer();
-                        }
-                      },
-                    ),
-                  ),
-                ],
+                          const Divider(color: Colors.white24, height: 16),
+                          Expanded(
+                            child: ListView(
+                              padding: EdgeInsets.zero,
+                              children: [
+                                // Playback Speed Slider
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.speed, color: Colors.white70, size: 20),
+                                          const SizedBox(width: 12),
+                                          Text(
+                                            'PLAYBACK SPEED',
+                                            style: TextStyle(
+                                              color: Colors.white54,
+                                              fontFamily: fontFamily,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              letterSpacing: 1.2,
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            '${currentSpeed.toStringAsFixed(2)}x',
+                                            style: TextStyle(
+                                              color: NamizoTheme.primary,
+                                              fontFamily: fontFamily,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      SliderTheme(
+                                        data: SliderThemeData(
+                                          trackHeight: 2.0,
+                                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
+                                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12.0),
+                                          activeTrackColor: NamizoTheme.primary,
+                                          inactiveTrackColor: Colors.white30,
+                                          thumbColor: NamizoTheme.primary,
+                                        ),
+                                        child: Slider(
+                                          value: currentSpeed,
+                                          min: 0.5,
+                                          max: 2.0,
+                                          divisions: 6, // 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0
+                                          onChanged: (val) {
+                                            ref.read(playbackSpeedProvider.notifier).setSpeed(val);
+                                            player.setRate(val);
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Divider(color: Colors.white12, height: 8),
+
+                                // Audio Expansion Tile
+                                Theme(
+                                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                  child: ExpansionTile(
+                                    iconColor: NamizoTheme.primary,
+                                    collapsedIconColor: Colors.white54,
+                                    leading: const Icon(Icons.audiotrack, color: Colors.white70),
+                                    title: Text(
+                                      'AUDIO',
+                                      style: TextStyle(
+                                        color: Colors.white54,
+                                        fontFamily: fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.2,
+                                      ),
+                                    ),
+                                    children: ['sub', 'dub'].map((pref) {
+                                      final isSelected = widget.currentSubDub == pref;
+                                      final label = pref == 'sub' ? 'Subtitled (Sub)' : 'Dubbed (Dub)';
+                                      return ListTile(
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 24.0),
+                                        title: Text(
+                                          label,
+                                          style: TextStyle(
+                                            color: isSelected ? NamizoTheme.primary : Colors.white,
+                                            fontFamily: fontFamily,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        trailing: isSelected ? Icon(Icons.check, color: NamizoTheme.primary, size: 18) : null,
+                                        onTap: () {
+                                          widget.onSubDubChanged?.call(pref);
+                                          Navigator.pop(context);
+                                          _startHideTimer();
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                                
+                                // Quality Expansion Tile
+                                Theme(
+                                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                  child: ExpansionTile(
+                                    iconColor: NamizoTheme.primary,
+                                    collapsedIconColor: Colors.white54,
+                                    leading: const Icon(Icons.high_quality, color: Colors.white70),
+                                    title: Text(
+                                      'QUALITY',
+                                      style: TextStyle(
+                                        color: Colors.white54,
+                                        fontFamily: fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.2,
+                                      ),
+                                    ),
+                                    children: qualities.map((q) {
+                                      final isSelected = widget.currentQuality == q;
+                                      final label = q == 'auto' ? 'Auto' : q;
+                                      return ListTile(
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 24.0),
+                                        title: Text(
+                                          label,
+                                          style: TextStyle(
+                                            color: isSelected ? NamizoTheme.primary : Colors.white,
+                                            fontFamily: fontFamily,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        trailing: isSelected ? Icon(Icons.check, color: NamizoTheme.primary, size: 18) : null,
+                                        onTap: () {
+                                          widget.onQualityChanged?.call(q);
+                                          Navigator.pop(context);
+                                          _startHideTimer();
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
-          );
-        });
+          ),
+        );
+      },
+      transitionBuilder: (context, anim1, anim2, child) {
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1.0, 0.0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim1, curve: Curves.easeInOut)),
+          child: child,
+        );
       },
     ).then((_) => _startHideTimer());
+  }
+
+  void _checkSkipSegments(Duration position) {
+    if (widget.skipTimes.isEmpty) return;
+
+    final opSkipList = widget.skipTimes.where((s) => s.type == 'op' || s.type == 'mixed-op');
+    final opSkip = opSkipList.isNotEmpty ? opSkipList.first : null;
+    final isInIntro = opSkip != null && position >= opSkip.startTime && position < opSkip.endTime;
+    if (isInIntro != _isInIntroSegment) {
+      setState(() {
+        _isInIntroSegment = isInIntro;
+      });
+    }
+
+    final edSkipList = widget.skipTimes.where((s) => s.type == 'ed' || s.type == 'mixed-ed');
+    final edSkip = edSkipList.isNotEmpty ? edSkipList.first : null;
+    final isInOutro = edSkip != null && position >= edSkip.startTime && position < edSkip.endTime;
+    if (isInOutro != _isInOutroSegment) {
+      setState(() {
+        _isInOutroSegment = isInOutro;
+      });
+    }
+  }
+
+  void _skipIntro() {
+    final opSkipList = widget.skipTimes.where((s) => s.type == 'op' || s.type == 'mixed-op');
+    final opSkip = opSkipList.isNotEmpty ? opSkipList.first : null;
+    if (opSkip == null) return;
+
+    player.seek(opSkip.endTime);
+    setState(() {
+      _isInIntroSegment = false;
+    });
+  }
+
+  void _skipOutro() {
+    final edSkipList = widget.skipTimes.where((s) => s.type == 'ed' || s.type == 'mixed-ed');
+    final edSkip = edSkipList.isNotEmpty ? edSkipList.first : null;
+    if (edSkip == null) return;
+
+    player.seek(edSkip.endTime);
+    setState(() {
+      _isInOutroSegment = false;
+    });
   }
 
   @override
@@ -565,6 +753,104 @@ class _NativePlayerState extends ConsumerState<NativePlayer> {
                   child: Padding(
                     padding: const EdgeInsets.only(right: 32.0),
                     child: _buildVerticalIndicator(Icons.volume_up_rounded, _volume),
+                  ),
+                ),
+
+              // Skip Intro Button
+              if (_isInIntroSegment)
+                Positioned(
+                  right: 24,
+                  bottom: _showControls && !_isLocked ? 100 : 40,
+                  child: AnimatedOpacity(
+                    opacity: 1.0,
+                    duration: const Duration(milliseconds: 300),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _skipIntro,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white24, width: 1),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black38,
+                                blurRadius: 4,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.skip_next_rounded, color: Colors.white, size: 18),
+                              SizedBox(width: 6),
+                              Text(
+                                'Skip Intro',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Skip Ending Button
+              if (_isInOutroSegment)
+                Positioned(
+                  right: 24,
+                  bottom: _showControls && !_isLocked ? 100 : 40,
+                  child: AnimatedOpacity(
+                    opacity: 1.0,
+                    duration: const Duration(milliseconds: 300),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _skipOutro,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white24, width: 1),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black38,
+                                blurRadius: 4,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.skip_next_rounded, color: Colors.white, size: 18),
+                              SizedBox(width: 6),
+                              Text(
+                                'Skip Ending',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
             ],

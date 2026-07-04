@@ -19,10 +19,13 @@ import 'package:namizo/utils/utils.dart';
 import 'package:namizo/ui/design_system/toast.dart';
 import 'package:namizo/domain/anime/anime.dart';
 import 'package:namizo/di/repositories.dart';
+import 'package:namizo/di/database.dart';
+import 'package:namizo/cache/database.dart';
 import 'package:namizo/models/tvdb/tvdb_models.dart' as tvdb_legacy;
 
 // Feature-local imports
 import 'widgets/components.dart';
+import 'widgets/artwork_editor.dart';
 
 class MediaDetailScreen extends ConsumerStatefulWidget {
   final int mediaId;
@@ -122,13 +125,16 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
         (fail) => throw fail,
       );
 
+      final dao = ref.read(animeDaoProvider);
+      final override = await dao.getUserArtworkOverride(widget.mediaId);
+
       final mediaDetails = SearchResult(
         id: anime.id,
         title: anime.title,
         name: anime.title,
         mediaType: 'tv',
-        posterPath: anime.posterPath,
-        backdropPath: anime.backdropPath,
+        posterPath: override?.posterUrl ?? anime.posterPath,
+        backdropPath: override?.bannerUrl ?? override?.backdropUrl ?? anime.bannerPath ?? anime.backdropPath,
         overview: anime.overview,
         voteAverage: anime.voteAverage,
         releaseDate: anime.releaseDate,
@@ -139,8 +145,8 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       setState(() {
         _media = anime;
         _trailerUrl = anime.trailerUrl;
-        _preferredBackdropUrl = anime.carouselPath ?? anime.bannerPath ?? anime.backdropPath;
-        _preferredPosterUrl = anime.posterPath;
+        _preferredBackdropUrl = override?.bannerUrl ?? override?.backdropUrl ?? anime.bannerPath ?? anime.backdropPath;
+        _preferredPosterUrl = override?.posterUrl ?? anime.posterPath;
         _genres = anime.genres;
         _activeTabIndex = 0;
         _isLoading = false;
@@ -180,6 +186,27 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
       icon: PhosphorIconsRegular.warning,
       accent: const Color(0xFFF59E0B),
     );
+  }
+
+  void _openArtworkEditor(BuildContext context) {
+    final media = _media;
+    if (media == null) return;
+
+    final malId = media.malId ?? media.id;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => ArtworkEditorBottomSheet(
+        mediaId: media.id,
+        malId: malId,
+        title: media.title ?? media.name ?? 'Unknown',
+      ),
+    ).then((_) {
+      _fetchMediaDetails();
+      ref.invalidate(userArtworkOverrideProvider(media.id));
+    });
   }
 
   @override
@@ -339,6 +366,30 @@ class _MediaDetailScreenState extends ConsumerState<MediaDetailScreen>
                                   ),
                                   child: const PhosphorIcon(
                                     PhosphorIconsRegular.caretLeft,
+                                    color: NamizoTheme.textPrimary,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Edit Artwork button — top right
+                          Positioned(
+                            right: 14,
+                            top: MediaQuery.paddingOf(context).top + 4,
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () => _openArtworkEditor(context),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.35),
+                                    borderRadius: BorderRadius.circular(50),
+                                  ),
+                                  child: const PhosphorIcon(
+                                    PhosphorIconsRegular.pencilSimple,
                                     color: NamizoTheme.textPrimary,
                                     size: 20,
                                   ),

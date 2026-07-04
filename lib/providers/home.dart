@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:namizo/providers/services.dart';
 import 'package:namizo/providers/settings.dart';
 import 'package:namizo/di/repositories.dart';
+import 'package:namizo/di/datasources.dart';
+import 'package:namizo/di/database.dart';
+import 'package:namizo/cache/database.dart';
 import 'package:namizo/models/media/search_result.dart';
 import 'package:namizo/domain/anime/anime.dart';
 
@@ -87,19 +91,29 @@ final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
   );
   
   final List<Anime> animeList = result.fold((list) => list, (fail) => <Anime>[]);
-  final items = animeList.map((e) => SearchResult(
-    id: e.id,
-    title: e.title,
-    name: e.title,
-    posterPath: e.posterPath,
-    backdropPath: e.backdropPath,
-    mediaType: 'tv',
-    releaseDate: e.releaseDate,
-    firstAirDate: e.firstAirDate,
-    voteAverage: e.voteAverage,
-    overview: e.overview,
-    adult: e.adult,
-  ).toJson()).toList();
+  final items = animeList.map((e) {
+    final map = SearchResult(
+      id: e.id,
+      title: e.title,
+      name: e.title,
+      posterPath: e.posterPath,
+      backdropPath: e.backdropPath,
+      mediaType: 'tv',
+      releaseDate: e.releaseDate,
+      firstAirDate: e.firstAirDate,
+      voteAverage: e.voteAverage,
+      overview: e.overview,
+      adult: e.adult,
+    ).toJson();
+    map['mal_id'] = e.malId;
+    int? episodeCount;
+    if (e.seasons.isNotEmpty) {
+      episodeCount = e.seasons.first.episodeCount;
+    }
+    map['episode_count'] = episodeCount;
+    return map;
+  }).toList();
+
   final deduped = _dedupeRowItems(
     _applyAdultFilter(items, hideAdult),
   );
@@ -110,42 +124,7 @@ final featuredAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
     return poster != null && poster.isNotEmpty;
   }).toList();
 
-  final candidateDetails = await Future.wait(
-    candidates.map((item) async {
-      final id = item['id'] as int?;
-      if (id == null) return null;
-      try {
-        final posterFuture = ref.read(tvCarouselImageProvider(id).future);
-        final logoFuture = ref.read(tvLogoProvider(id).future);
-        final posterUrl = await posterFuture;
-        final logoUrl = await logoFuture;
-        if (posterUrl != null && posterUrl.trim().isNotEmpty) {
-          return {
-            'item': item,
-            'hasLogo': logoUrl != null && logoUrl.trim().isNotEmpty,
-          };
-        }
-      } catch (_) {}
-      return null;
-    }),
-  );
-
-  final validResults = candidateDetails.whereType<Map<String, dynamic>>().toList();
-
-  final List<Map<String, dynamic>> withLogo = [];
-  final List<Map<String, dynamic>> withoutLogo = [];
-
-  for (final res in validResults) {
-    final item = res['item'] as Map<String, dynamic>;
-    final hasLogo = res['hasLogo'] as bool;
-    if (hasLogo) {
-      withLogo.add(item);
-    } else {
-      withoutLogo.add(item);
-    }
-  }
-
-  return [...withLogo, ...withoutLogo].take(10).toList();
+  return candidates.take(10).toList();
 });
 
 final popularAnimeProvider = FutureProvider<List<dynamic>>((ref) async {
@@ -271,73 +250,140 @@ final fantasyAnimeProvider = _genreProvider(
   sortBy: 'score',
 );
 
-// ---------------------------------------------------------------------------
-// Per-item metadata providers (logo, banner, poster, carousel)
-// ---------------------------------------------------------------------------
-
-final tvLogoProvider = FutureProvider.family<String?, int>((ref, id) async {
-  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
-  return result.fold((anime) => anime.logoPath, (fail) => null);
+final userArtworkOverrideProvider = FutureProvider.family<UserArtworkOverrideData?, int>((ref, anilistId) async {
+  final dao = ref.watch(animeDaoProvider);
+  return dao.getUserArtworkOverride(anilistId);
 });
 
-final tvBannerProvider = FutureProvider.family<String?, int>((ref, id) async {
-  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
-  return result.fold((anime) => anime.bannerPath ?? anime.backdropPath, (fail) => null);
+final tvLogoProvider = FutureProvider.family<String?, int>((ref, anilistId) async {
+  final override = await ref.watch(userArtworkOverrideProvider(anilistId).future);
+  if (override?.logoUrl != null && override!.logoUrl!.isNotEmpty) {
+    return override.logoUrl;
+  }
+
+  final featured = await ref.watch(featuredAnimeProvider.future);
+  final item = featured.firstWhere((e) => e is Map && e['id'] == anilistId, orElse: () => null);
+  final malId = item?['mal_id'] as int? ?? 0;
+  if (malId <= 0) return null;
+
+  final tvdb = ref.watch(animeTvdbDataSourceProvider);
+  return tvdb.getClearLogoUrlForMalId(malId);
 });
 
-final tvPosterProvider = FutureProvider.family<String?, int>((ref, id) async {
-  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
-  return result.fold((anime) => anime.posterPath, (fail) => null);
+final tvBannerProvider = FutureProvider.family<String?, int>((ref, anilistId) async {
+  final override = await ref.watch(userArtworkOverrideProvider(anilistId).future);
+  if (override?.bannerUrl != null && override!.bannerUrl!.isNotEmpty) {
+    return override.bannerUrl;
+  }
+  if (override?.backdropUrl != null && override!.backdropUrl!.isNotEmpty) {
+    return override.backdropUrl;
+  }
+
+  final featured = await ref.watch(featuredAnimeProvider.future);
+  final item = featured.firstWhere((e) => e is Map && e['id'] == anilistId, orElse: () => null);
+  final malId = item?['mal_id'] as int? ?? 0;
+  if (malId <= 0) return null;
+
+  final tvdb = ref.watch(animeTvdbDataSourceProvider);
+  final artwork = await tvdb.getArtworkForMalId(malId);
+  return artwork?.bannerUrl ?? artwork?.carouselBackdropUrl;
 });
 
-final tvCarouselImageProvider = FutureProvider.family<String?, int>((
-  ref,
-  id,
-) async {
-  final result = await ref.watch(animeRepositoryProvider).getAnimeDetails(id);
-  return result.fold((anime) => anime.carouselPath ?? anime.posterPath, (fail) => null);
+final tvPosterProvider = FutureProvider.family<String?, int>((ref, anilistId) async {
+  final override = await ref.watch(userArtworkOverrideProvider(anilistId).future);
+  if (override?.posterUrl != null && override!.posterUrl!.isNotEmpty) {
+    return override.posterUrl;
+  }
+
+  final featured = await ref.watch(featuredAnimeProvider.future);
+  final item = featured.firstWhere((e) => e is Map && e['id'] == anilistId, orElse: () => null);
+  final malId = item?['mal_id'] as int? ?? 0;
+  if (malId <= 0) return null;
+
+  final tvdb = ref.watch(animeTvdbDataSourceProvider);
+  final artwork = await tvdb.getArtworkForMalId(malId);
+  return artwork?.posterUrl;
+});
+
+final tvCarouselImageProvider = FutureProvider.family<String?, int>((ref, anilistId) async {
+  final override = await ref.watch(userArtworkOverrideProvider(anilistId).future);
+  if (override?.backdropUrl != null && override!.backdropUrl!.isNotEmpty) {
+    return override.backdropUrl;
+  }
+  if (override?.bannerUrl != null && override!.bannerUrl!.isNotEmpty) {
+    return override.bannerUrl;
+  }
+
+  final featured = await ref.watch(featuredAnimeProvider.future);
+  final item = featured.firstWhere((e) => e is Map && e['id'] == anilistId, orElse: () => null);
+  final malId = item?['mal_id'] as int? ?? 0;
+  if (malId <= 0) return null;
+
+  final tvdb = ref.watch(animeTvdbDataSourceProvider);
+  final artwork = await tvdb.getArtworkForMalId(malId);
+  return artwork?.carouselBackdropUrl ?? artwork?.posterUrl;
 });
 
 // ---------------------------------------------------------------------------
-// Eager bulk-fetch providers for the featured carousel
+// Sequential progressive-loading stream providers for the featured carousel
 // ---------------------------------------------------------------------------
 
-/// Helper: fetches a map of id → value for every item in [featuredAnimeProvider].
-Future<Map<int, String?>> _fetchFeaturedMap(
+/// Helper: streams a map of id → value for every item in [featuredAnimeProvider] sequentially.
+Stream<Map<int, String?>> _fetchFeaturedMapStream(
   Ref ref,
   Future<String?> Function(int id) fetcher,
-) async {
+) async* {
   final featured = await ref.watch(featuredAnimeProvider.future);
   final result = <int, String?>{};
-  await Future.wait([
-    for (final item in featured)
-      () async {
-        if (item is! Map) return;
-        final id = item['id'] as int?;
-        if (id == null) return;
-        result[id] = await fetcher(id);
-      }(),
-  ]);
-  return result;
+
+  final controller = StreamController<Map<int, String?>>();
+  int remaining = 0;
+
+  for (final item in featured) {
+    if (item is! Map) continue;
+    final id = item['id'] as int?;
+    if (id == null) continue;
+
+    remaining++;
+    fetcher(id).then((value) {
+      result[id] = value;
+      if (!controller.isClosed) {
+        controller.add(Map<int, String?>.from(result));
+      }
+      remaining--;
+      if (remaining == 0 && !controller.isClosed) {
+        controller.close();
+      }
+    }).catchError((_) {
+      result[id] = null;
+      if (!controller.isClosed) {
+        controller.add(Map<int, String?>.from(result));
+      }
+      remaining--;
+      if (remaining == 0 && !controller.isClosed) {
+        controller.close();
+      }
+    });
+  }
+
+  if (remaining == 0) {
+    yield const {};
+  } else {
+    yield* controller.stream;
+  }
 }
 
-final featuredAnimeLogosProvider = FutureProvider<Map<int, String?>>((
-  ref,
-) async {
-  return _fetchFeaturedMap(ref, (id) => ref.watch(tvLogoProvider(id).future));
+final featuredAnimeLogosProvider = StreamProvider<Map<int, String?>>((ref) {
+  return _fetchFeaturedMapStream(ref, (id) => ref.read(tvLogoProvider(id).future));
 });
 
-final featuredAnimeBannersProvider = FutureProvider<Map<int, String?>>((
-  ref,
-) async {
-  return _fetchFeaturedMap(ref, (id) => ref.watch(tvBannerProvider(id).future));
+final featuredAnimeBannersProvider = StreamProvider<Map<int, String?>>((ref) {
+  return _fetchFeaturedMapStream(ref, (id) => ref.read(tvBannerProvider(id).future));
 });
 
-final featuredAnimePostersProvider = FutureProvider<Map<int, String?>>((
-  ref,
-) async {
-  return _fetchFeaturedMap(
+final featuredAnimePostersProvider = StreamProvider<Map<int, String?>>((ref) {
+  return _fetchFeaturedMapStream(
     ref,
-    (id) => ref.watch(tvCarouselImageProvider(id).future),
+    (id) => ref.read(tvCarouselImageProvider(id).future),
   );
 });

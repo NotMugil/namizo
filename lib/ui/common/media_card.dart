@@ -2,6 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:namizo/application/anime/provider.dart';
+import 'package:namizo/domain/anime/episode.dart';
 import 'package:namizo/domain/history/progress.dart';
 import 'package:namizo/theme/theme.dart';
 import 'package:namizo/utils/utils.dart';
@@ -10,7 +12,6 @@ class MediaCard extends ConsumerStatefulWidget {
   final WatchProgress history;
 
   const MediaCard({super.key, required this.history});
-
 
   @override
   ConsumerState<MediaCard> createState() => _MediaCardState();
@@ -45,9 +46,46 @@ class _MediaCardState extends ConsumerState<MediaCard>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildFallbackImage() {
     final resolvedPosterUrl = posterUrl(widget.history.posterPath);
+    if (resolvedPosterUrl.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: resolvedPosterUrl,
+        fit: BoxFit.cover,
+        errorWidget: (context, url, error) => Container(
+          color: NamizoTheme.surface,
+          child: const Icon(
+            Icons.movie,
+            color: NamizoTheme.textSecondary,
+            size: 36,
+          ),
+        ),
+      );
+    }
+    return Container(
+      color: NamizoTheme.surface,
+      child: const Icon(
+        Icons.movie,
+        color: NamizoTheme.textSecondary,
+        size: 36,
+      ),
+    );
+  }
+
+  Widget _buildCard({
+    required BuildContext context,
+    required Episode? episode,
+    required bool isLoading,
+  }) {
+    final stillUrl = resolveImageUrl(episode?.stillPath) ?? '';
+    final episodeName = episode?.episodeName;
+    final hasEpisodeName = episodeName != null && episodeName.trim().isNotEmpty;
+    
+    final episodeInfo = widget.history.mediaType == 'tv'
+        ? (hasEpisodeName
+            ? 'S${widget.history.currentSeason} E${widget.history.currentEpisode} • $episodeName'
+            : 'S${widget.history.currentSeason} E${widget.history.currentEpisode}')
+        : 'Movie';
 
     return MouseRegion(
       onEnter: (_) => _animationController.forward(),
@@ -67,15 +105,15 @@ class _MediaCardState extends ConsumerState<MediaCard>
             return Transform.scale(
               scale: _scaleAnimation.value,
               child: Container(
-                width: 130,
-                margin: const EdgeInsets.only(right: 8),
+                width: 220,
+                margin: const EdgeInsets.only(right: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Poster with progress bar
+                    // Widescreen container with progress bar
                     Container(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(6),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 
@@ -90,41 +128,37 @@ class _MediaCardState extends ConsumerState<MediaCard>
                       child: Stack(
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: resolvedPosterUrl.isNotEmpty
-                                ? CachedNetworkImage(
-                                    imageUrl: resolvedPosterUrl,
-                                    height: 180,
-                                    width: 130,
-                                    fit: BoxFit.cover,
-                                    placeholder: (context, url) => Container(
+                            borderRadius: BorderRadius.circular(6),
+                            child: AspectRatio(
+                              aspectRatio: 16 / 9,
+                              child: isLoading
+                                  ? Container(
                                       color: NamizoTheme.surface,
                                       child: const Center(
                                         child: CircularProgressIndicator(
                                           color: NamizoTheme.primary,
+                                          strokeWidth: 2.0,
                                         ),
                                       ),
-                                    ),
-                                    errorWidget: (context, url, error) =>
-                                        Container(
-                                          color: NamizoTheme.surface,
-                                          child: const Icon(
-                                            Icons.movie,
-                                            color: NamizoTheme.textSecondary,
-                                            size: 48,
+                                    )
+                                  : (stillUrl.isNotEmpty
+                                      ? CachedNetworkImage(
+                                          imageUrl: stillUrl,
+                                          fit: BoxFit.cover,
+                                          placeholder: (context, url) => Container(
+                                            color: NamizoTheme.surface,
+                                            child: const Center(
+                                              child: CircularProgressIndicator(
+                                                color: NamizoTheme.primary,
+                                                strokeWidth: 2.0,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                  )
-                                : Container(
-                                    height: 180,
-                                    width: 130,
-                                    color: NamizoTheme.surface,
-                                    child: const Icon(
-                                      Icons.movie,
-                                      color: NamizoTheme.textSecondary,
-                                      size: 48,
-                                    ),
-                                  ),
+                                          errorWidget: (context, url, error) =>
+                                              _buildFallbackImage(),
+                                        )
+                                      : _buildFallbackImage()),
+                            ),
                           ),
                           // Progress bar at bottom
                           Positioned(
@@ -142,7 +176,7 @@ class _MediaCardState extends ConsumerState<MediaCard>
                           // Play icon overlay with animation
                           Positioned.fill(
                             child: AnimatedOpacity(
-                              opacity: 0.6 + (0.4 * _elevationAnimation.value),
+                              opacity: 0.4 + (0.4 * _elevationAnimation.value),
                               duration: const Duration(milliseconds: 200),
                               child: Container(
                                 decoration: BoxDecoration(
@@ -154,12 +188,12 @@ class _MediaCardState extends ConsumerState<MediaCard>
                                       Colors.black.withValues(alpha: 0.7),
                                     ],
                                   ),
-                                  borderRadius: BorderRadius.circular(4),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Icon(
                                   Icons.play_circle_fill,
                                   color: Colors.white,
-                                  size: 48 + (8 * _elevationAnimation.value),
+                                  size: 40 + (8 * _elevationAnimation.value),
                                 ),
                               ),
                             ),
@@ -167,28 +201,78 @@ class _MediaCardState extends ConsumerState<MediaCard>
                         ],
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     // Title
                     Text(
                       widget.history.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    // Episode info for TV shows
-                    if (widget.history.mediaType == 'tv')
-                      Text(
-                        'S${widget.history.currentSeason} E${widget.history.currentEpisode}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: NamizoTheme.textSecondary,
-                        ),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
+                    ),
+                    const SizedBox(height: 2),
+                    // Episode info
+                    Text(
+                      episodeInfo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: NamizoTheme.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),
             );
           },
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.history.mediaType != 'tv') {
+      return _buildCard(
+        context: context,
+        episode: null,
+        isLoading: false,
+      );
+    }
+
+    final episodesAsync = ref.watch(
+      seasonEpisodesProvider((
+        anilistId: widget.history.tmdbId,
+        seasonNumber: widget.history.currentSeason,
+      )),
+    );
+
+    return episodesAsync.when(
+      data: (episodes) {
+        Episode? episode;
+        for (final ep in episodes) {
+          if (ep.episodeNumber == widget.history.currentEpisode) {
+            episode = ep;
+            break;
+          }
+        }
+        return _buildCard(
+          context: context,
+          episode: episode,
+          isLoading: false,
+        );
+      },
+      loading: () => _buildCard(
+        context: context,
+        episode: null,
+        isLoading: true,
+      ),
+      error: (_, __) => _buildCard(
+        context: context,
+        episode: null,
+        isLoading: false,
       ),
     );
   }

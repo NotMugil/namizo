@@ -6,4 +6,6 @@ part of 'anime.dart';
 mixin _$AnimeDaoMixin on DatabaseAccessor<AppDatabase> {
   $CachedAnimesTable get cachedAnimes => attachedDatabase.cachedAnimes;
   $TvdbMappingsTable get tvdbMappings => attachedDatabase.tvdbMappings;
+  $UserArtworkOverridesTable get userArtworkOverrides =>
+      attachedDatabase.userArtworkOverrides;
 }
